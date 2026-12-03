@@ -43,8 +43,11 @@ jobs:
           package: app.zip
       - name: Health check
         run: |
+          # new web apps get a unique address (name-xxxx.region.azurewebsites.net), so ask Azure for the real one
+          HOST=$(az webapp list --query "[?name=='${{ vars.AZURE_WEBAPP_NAME }}'].defaultHostName | [0]" -o tsv)
+          echo "Checking https://$HOST/healthz"
           for i in 1 2 3 4 5 6; do
-            if curl -fsS "https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net/healthz"; then exit 0; fi
+            if curl -fsS "https://$HOST/healthz"; then exit 0; fi
             sleep 20
           done
           echo "Health check failed"; exit 1
