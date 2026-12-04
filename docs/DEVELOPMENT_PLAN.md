@@ -93,3 +93,9 @@ Next session:
 3. Push Dashboard v0.39.0 and Parent Portal v0.25.0 (test site).
 4. Check `/healthz` (version 0.3.0, knowledge syncing) and ask a real question in English and Tamil; judge answer speed and Tamil quality.
 5. Then Phase 2 (student verification with APS email / ID + OTP).
+
+## Phase 1 finish - one round of deploy + test (4 Dec 2026)
+
+Releases: Agent Suga v0.3.2, Dashboard v0.39.1, Parent Portal v0.25.1 (all tests pass: 23 / 207 / 122).
+Run `docs/ask-suga-round.ps1 -Deploy` (pushes the three apps, waits for the new versions, then checks items 4-11 and prints
+PASS / WARN / FAIL), then the five browser checks it lists at the end.
