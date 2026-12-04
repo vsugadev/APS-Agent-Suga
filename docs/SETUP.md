@@ -17,13 +17,13 @@ Order: Dashboard first (it must offer the read API), then Agent Suga.
 
 App settings (Dashboard v0.38.0):
 - `AGENT_SUGA_SECRET` = `@Microsoft.KeyVault(VaultName=kv-apsdashboardapu7zau2j;SecretName=AGENT-SUGA-SECRET)`
-- `AGENT_SUGA_URL` = `https://aps-agent-suga.azurewebsites.net`
+- `AGENT_SUGA_URL` = `https://aps-agent-suga-hdf7cxdtg7hyejay.eastus-01.azurewebsites.net`
 → Apply. The **Ask Agent Suga** button then appears for Admin, Head Master / VP and teachers (never students). Without both settings
 the button does not appear and the read API answers NOT_CONFIGURED.
 
 ## 2b. Parent Portal (v0.24.0)
 
-App settings: `AGENT_SUGA_URL` = `https://aps-agent-suga.azurewebsites.net`, `AGENT_SUGA_PORTAL_SECRET` = Key Vault reference to
+App settings: `AGENT_SUGA_URL` = `https://aps-agent-suga-hdf7cxdtg7hyejay.eastus-01.azurewebsites.net`, `AGENT_SUGA_PORTAL_SECRET` = Key Vault reference to
 **AGENT-SUGA-PORTAL-SECRET** → Apply. Signed-in parents then see **Agent Suga-விடம் கேளுங்கள்** (bottom right).
 
 ## 3. Agent Suga web app
@@ -59,16 +59,39 @@ App settings: `AGENT_SUGA_URL` = `https://aps-agent-suga.azurewebsites.net`, `AG
    `production` environment and **Website Contributor** on `aps-agent-suga`; secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
    `AZURE_SUBSCRIPTION_ID`, variable `AZURE_WEBAPP_NAME` = `aps-agent-suga`. Copy `docs/azure-deploy.yml.txt` to `.github/workflows/azure-deploy.yml` (the same file; kept in `docs` because that folder could not be written remotely), then push → it deploys.
 
+## 3b. Ask Suga v0.3.0 — local model and knowledge base
+
+1. **Ollama** (open source) must be reachable from Agent Suga. Where it runs is still to be decided (`docs/DEVELOPMENT_PLAN.md`,
+   "Hosting the local model"). On that machine: install Ollama, then
+   ```
+   ollama pull gemma3:4b     # answers (setting llm.model)
+   ollama pull bge-m3        # multilingual embeddings, English + Tamil (setting llm.embeddingModel)
+   ```
+   Check Tamil answers with a few real questions before choosing the model for good; both names are settings.
+2. Agent Suga app settings: `OLLAMA_BASE_URL` (e.g. `http://10.0.0.4:11434` on a private network) and, only if the Ollama host is
+   behind a gateway that needs one, `OLLAMA_API_KEY` (Key Vault reference). Never expose Ollama to the internet without
+   protection.
+3. Knowledge base: nothing to do — `/home/data/suga-knowledge` is created on first start (App Service `/home` survives restarts and
+   deploys). The first crawl starts one minute after start; `/healthz` → `knowledge.sources` shows each site's last / next sync.
+4. `ANTHROPIC_API_KEY` is no longer needed for the chat (only for the daily briefing, which is off).
+5. Optional settings file `<KNOWLEDGE_BASE_PATH>/metadata/agent-settings.json` (agent name, greetings, model, sources); without it
+   the defaults in `src/rag/settings.ts` apply. The Admin → AI Agent page that edits it comes in Phase 3.
+
 ## 4. Check (chat)
 
-- `https://aps-agent-suga.azurewebsites.net/healthz` → `{"ok":true,…,"chat":true,…}`; log: `Agent Suga v0.2.0 listening … chat on (10 … 5 …)`.
+- v0.3.0: open the chat → greeting + **English / தமிழ்** → ask "When does enrollment start?" → an answer with "Source: …".
+  "What is my kid's attendance?" → "verify the student first" (no data). As Admin in the Dashboard:
+  `--Update--Prompt-Ask-Sugadev: <text>` → "Priority update saved".
+
+
+- `https://aps-agent-suga-hdf7cxdtg7hyejay.eastus-01.azurewebsites.net/healthz` → `{"ok":true,…,"chat":true,…}`; log: `Agent Suga v0.2.0 listening … chat on (10 … 5 …)`.
 - Dashboard: sign in as a teacher → **Ask Agent Suga** (bottom right) → ask "Which classes do I teach?".
 - Parent Portal: sign in as a parent → **Agent Suga-விடம் கேளுங்கள்** → ask about the child's class time.
 - A refused request shows in the Agent Suga log as `[Chat] request refused: <code>` (BAD_SIGNATURE = the secrets differ).
 
 ## 4b. Check (daily briefing, only if switched on)
 
-- `https://aps-agent-suga.azurewebsites.net/healthz` → `{"ok":true,…,"briefing":"preview","budget":{…}}`.
+- `https://aps-agent-suga-hdf7cxdtg7hyejay.eastus-01.azurewebsites.net/healthz` → `{"ok":true,…,"briefing":"preview","budget":{…}}`.
 - Log: `[Suga] Agent Suga v0.1.0 listening … briefing preview at 06:45 …` and no `[Config]` warnings.
 - Next morning after 06:45: one `[PREVIEW for …]` email per pilot person in the admin@ inbox, and
   `[Briefing] <date>: sent N, …` in the log.

@@ -5,36 +5,37 @@ stays in charge of anything that changes data or reaches a family.
 
 Report and plan: *Agent Suga — Agentic AI for Avvaiyar Padasalai* (Claude doc, 3 Dec 2026).
 
-**Status: v0.2.0 — chat for staff (APS Dashboard v0.38.0) and parents (APS Parent Portal v0.24.0); daily briefing kept, off. Not deployed.**
+**Status: v0.3.0 — "Ask Suga": local RAG + local open-source model (Phase 1 of `docs/DEVELOPMENT_PLAN.md`). Needs an Ollama
+server (`OLLAMA_BASE_URL`) before it can answer.**
 
-| Decided 3 Dec 2026 | |
-|---|---|
-| Shape (3 Dec 2026) | An interactive chat in the Dashboard (Admin, VP, HM, teacher) and the Parent Portal (parents) |
-| Parents may see | Their household (Portal) and their own children's class data: classes, attendance, grades, homework |
-| Data the model may see | Class data: grades, attendance, Google Meet sign-in and activity, homework submissions, Google Classroom details. Never contact details, addresses or payments (`src/redact.ts`). |
-| Budget | $25 a month, hard cap (`src/budget.ts`), with daily question limits (staff 10, parents 5) |
-| Pilot | Admin, Head Master / VP, teachers |
+## What it does (v0.3.0)
 
-## What it does (v0.2.0)
+- **Ask Suga** (the name is a setting: Ask Avvai, Ask APS, …) in the APS Dashboard (staff) and the APS Parent Portal (parents).
+- **No Anthropic in any chat.** Answers come from the **local knowledge base** (avvaiyarpadasalai.org, amchats.org, the bundled
+  guides, Admin priority updates) and a **local open-source model through Ollama** (`src/rag/llm.ts`). If the model is down,
+  the configured fallback message is shown — there is no switch to a paid API. `ANTHROPIC_API_KEY` may be empty.
+- **Language:** each chat starts with English / தமிழ்; answers are always in the chosen language.
+- **Websites** are crawled in the background every 6 hours (`src/rag/crawler.ts`, `src/rag/sync.ts`): same site only, robots.txt,
+  ETag / Last-Modified / content hash, only changed pages re-indexed, a failed crawl keeps the last good copy.
+- **Knowledge base** on disk (`KNOWLEDGE_BASE_PATH`, default `/home/data/suga-knowledge` on App Service): pages, chunks,
+  embeddings (`bge-m3` by default), crawl status, priority updates and their audit.
+- **Student questions** ("What is my kid Raja's grade?") are recognised (`src/rag/classify.ts`) and answered only with
+  "verify the student first". No student data is read or indexed in this version (Phase 2 adds APS email / ID + OTP).
+- **Admin priority update:** an APS Admin / Super Admin types `--Update--Prompt-Ask-Sugadev: <text>` in the Dashboard chat →
+  saved as top-priority knowledge, indexed at once, audited. Anyone else is refused.
+- **Limits:** 10 answered questions a day per staff member, 5 per parent. The chat log keeps no question or answer text — only
+  time, person, kind of question, outcome and response time.
+- **Daily briefing** (v0.1.0, Anthropic) is still here, **off** by default (`SUGA_BRIEFING=off`).
 
-- **Chat in the APS Dashboard** (Admin, Super Admin, Head Master / VP, teachers): an **Ask Agent Suga** button (bottom right, above
-  the Dashboard chat button) opens a chat panel. Questions about classes, live status, attendance, homework and grades, tickets,
-  leave, Temp Teachers, sync status, or how to do something in the Dashboard. Every read runs **as that person** through the
-  Dashboard's signed read API, so answers contain only what their own screens show. Tamil or English.
-- **Chat in the APS Parent Portal** (parents): the same panel, Tamil first. Answers from the family's household (registration,
-  payment status, class time, evaluation) and each of **their own** children's Dashboard view (classes, attendance, grades,
-  homework). The Portal decides the family; the Dashboard refuses any e-mail that is not a student.
-- **Read-only:** the chat cannot change anything; for a change it names the screen to use.
-- **Limits:** 10 questions a day per staff member, 5 per parent (`SUGA_CHAT_LIMIT_STAFF` / `_PARENT`); hard monthly cap of $25
-  (`SUGA_MONTHLY_BUDGET_USD`). Each answer is logged for 30 days (`suga.chat`) for the pilot review, then removed.
-- **Daily briefing** (v0.1.0) is still here, **off** by default (`SUGA_BRIEFING=off`).
+Settings (agent name, greetings, messages, model, sources): `<KNOWLEDGE_BASE_PATH>/metadata/agent-settings.json`; defaults in
+`src/rag/settings.ts`. Health: `/healthz` shows the agent name, model, knowledge counts and each source's last / next sync.
 
 ## Run locally
 
 ```
 npm install
 cp .env.example .env          # fill the secrets locally only — never commit .env
-npm test                      # 14 automated tests
+npm test                      # 18 automated tests (no network, no model needed)
 npm run brief -- someone@avvaiyarpadasalai.org          # prints one briefing (real Dashboard + model, counts toward the cap)
 npm run brief -- someone@avvaiyarpadasalai.org --send   # also emails it (preview mode: to SUGA_PREVIEW_TO)
 npm run start:local           # http://localhost:8090/healthz + the daily schedule

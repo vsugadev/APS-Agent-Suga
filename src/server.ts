@@ -1,4 +1,4 @@
-/** Agent Suga web app: /healthz for App Service, and the daily briefing schedule. No page shows school data (phase 1). */
+/** Agent Suga web app: /healthz, the chat API (local RAG + local model, v0.3.0), the knowledge sync and the briefing schedule. */
 import express from 'express';
 import { loadConfig, configWarnings } from './config';
 import { buildDeps } from './app';
@@ -6,7 +6,7 @@ import { startBriefingSchedule } from './scheduler';
 import { mountChat } from './chatApi';
 import { nyParts } from './time';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export async function main(): Promise<void> {
   const cfg = loadConfig();
@@ -18,12 +18,16 @@ export async function main(): Promise<void> {
   app.get('/healthz', async (_req, res) => {
     let budget = null; try { budget = await d.budget.status(); } catch { budget = null; }
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ ok: true, app: 'aps-agent-suga', version: VERSION, chat: cfg.chatOn, briefing: cfg.briefing, budget });
+    const k = d.knowledge.counts(), s = d.settings();
+    res.json({ ok: true, app: 'aps-agent-suga', version: VERSION, chat: cfg.chatOn && s.enabled, agentName: s.agentName, briefing: cfg.briefing, budget,
+      localModel: { configured: !!cfg.ollamaUrl, model: s.llm.model, embeddingModel: s.llm.embeddingModel },
+      knowledge: { ...k, sources: Array.from(d.sync.status.values()).map((x) => ({ name: x.name, status: x.status, lastSync: x.lastSync, nextSync: x.nextSync, found: x.found, failed: x.failed })) } });
   });
   mountChat(app, d); // v0.2.0: chat questions from the Dashboard and the Parent Portal (signed, server-to-server)
   app.use((_req, res) => { res.status(404).json({ ok: false }); });
-  app.listen(cfg.port, () => console.log('[Suga] Agent Suga v' + VERSION + ' listening on ' + cfg.port + ' — chat ' + (cfg.chatOn ? 'on (' + cfg.chatLimitStaff + ' questions a day for staff, ' + cfg.chatLimitParent + ' for parents)' : 'off') + ', briefing ' + cfg.briefing + ', cap $' + cfg.monthlyBudgetUsd + '/month.'));
+  app.listen(cfg.port, () => console.log('[Suga] Agent Suga v' + VERSION + ' listening on ' + cfg.port + ' — chat ' + (cfg.chatOn ? 'on, local model ' + d.settings().llm.model + (cfg.ollamaUrl ? '' : ' (OLLAMA_BASE_URL not set)') + ' (' + cfg.chatLimitStaff + ' questions a day for staff, ' + cfg.chatLimitParent + ' for parents)' : 'off') + ', briefing ' + cfg.briefing + ', cap $' + cfg.monthlyBudgetUsd + '/month.'));
   startBriefingSchedule(d);
+  d.sync.start(); // v0.3.0: websites every 6 hours (per source), guides when they change — never during a chat
   // chat log kept 30 days (pilot review), then removed — checked every 6 hours
   const purge = () => { const cut = nyParts(new Date(Date.now() - 30 * 86_400_000)).date; void d.store.purgeChat(cut).then((n) => { if (n) console.log('[Chat] removed ' + n + ' chat log row(s) older than 30 days.'); }).catch(() => undefined); };
   setTimeout(purge, 60_000).unref?.(); setInterval(purge, 6 * 3_600_000).unref?.();

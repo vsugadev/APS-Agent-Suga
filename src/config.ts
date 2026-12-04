@@ -3,7 +3,10 @@
  *
  *  DASHBOARD_URL            https://aps-dashboard-ap.azurewebsites.net (the Dashboard's signed read API: POST /api/agent)
  *  AGENT_SUGA_SECRET        Key Vault — the SAME value as the Dashboard's AGENT_SUGA_SECRET (≥ 32 characters)
- *  ANTHROPIC_API_KEY        Key Vault — APS's own Anthropic API key
+ *  ANTHROPIC_API_KEY        Key Vault — optional; used ONLY by the daily briefing (off). Never by the chat (v0.3.0).
+ *  OLLAMA_BASE_URL          v0.3.0 — the local open-source model server (Ollama) that answers every chat question
+ *  OLLAMA_API_KEY           v0.3.0 — optional bearer key, when the Ollama host is behind a gateway that needs one
+ *  KNOWLEDGE_BASE_PATH      v0.3.0 — local knowledge base folder (default /home/data/suga-knowledge on App Service, ./data/knowledge locally)
  *  SUGA_MODEL_SMALL         model for routine jobs (briefing, sorting)      default claude-haiku-4-5
  *  SUGA_MODEL_LARGE         model for analysis (later: Ask APS)            default claude-sonnet-4-5
  *  SUGA_PRICES              USD per million tokens, JSON {model: [input, output]} — CHECK against the Anthropic pricing page
@@ -21,6 +24,8 @@
  *  GOOGLE_SERVICE_ACCOUNT_JSON  Key Vault — the Dashboard's service account (gmail.send by domain-wide delegation)
  *  SQL_SERVER / SQL_DATABASE   Azure SQL (managed identity); empty = memory store (local / tests)
  */
+import * as path from 'path';
+
 export interface SugaConfig {
   env: string;
   port: number;
@@ -45,6 +50,9 @@ export interface SugaConfig {
   sqlServer: string;
   sqlDatabase: string;
   allowedDomains: string[];
+  ollamaUrl: string;
+  ollamaKey: string;
+  knowledgeBasePath: string;
 }
 
 /** Default prices (USD per million tokens, [input, output]) as known when this was written — confirm on the Anthropic
@@ -94,6 +102,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SugaConfig {
     sqlServer: String(env.SQL_SERVER || '').trim().replace(/^tcp:/i, '').replace(/,1433$/, ''),
     sqlDatabase: String(env.SQL_DATABASE || '').trim(),
     allowedDomains: list(env.APS_ALLOWED_DOMAINS || 'avvaiyarpadasalai.org').map((d) => d.toLowerCase()),
+    ollamaUrl: String(env.OLLAMA_BASE_URL || '').trim().replace(/\/+$/, ''),
+    ollamaKey: String(env.OLLAMA_API_KEY || '').trim(),
+    knowledgeBasePath: String(env.KNOWLEDGE_BASE_PATH || '').trim() || (env.WEBSITE_SITE_NAME ? '/home/data/suga-knowledge' : path.join(process.cwd(), 'data', 'knowledge')),
   };
 }
 
@@ -102,9 +113,10 @@ export function configWarnings(c: SugaConfig, env: NodeJS.ProcessEnv = process.e
   const w: string[] = [];
   if (!c.dashboardUrl || !/^https:\/\//.test(c.dashboardUrl) && c.env === 'production') w.push('DASHBOARD_URL not set (https) — briefings cannot read the Dashboard.');
   if (c.agentSecret.length < 32) w.push('AGENT_SUGA_SECRET missing or shorter than 32 characters — the Dashboard refuses every call.');
-  if (!c.anthropicKey) w.push('ANTHROPIC_API_KEY not set — no model calls; briefings are skipped.');
+  if (!c.anthropicKey && c.briefing !== 'off') w.push('ANTHROPIC_API_KEY not set — briefings are skipped (the chat does not use it).');
+  if (c.chatOn && !c.ollamaUrl) w.push('OLLAMA_BASE_URL not set — the chat shows its fallback message until the local model server is set.');
   if (env.SUGA_PRICES) { try { JSON.parse(String(env.SUGA_PRICES)); } catch { w.push('SUGA_PRICES is not valid JSON — default prices used.'); } }
-  for (const m of [c.modelSmall, c.modelLarge]) if (!c.prices[m]) w.push('No price for model ' + m + ' (SUGA_PRICES) — it will not be used, so the monthly cap can be kept.');
+  if (c.briefing !== 'off') for (const m of [c.modelSmall, c.modelLarge]) if (!c.prices[m]) w.push('No price for model ' + m + ' (SUGA_PRICES) — it will not be used, so the monthly cap can be kept.');
   if (c.briefing !== 'off' && !c.pilotEmails.length) w.push('SUGA_PILOT_EMAILS is empty — nobody gets a briefing.');
   if (c.chatOn && c.portalSecret.length < 32) w.push('AGENT_SUGA_PORTAL_SECRET missing or shorter than 32 characters — parents cannot use the chat (staff can).');
   if (c.briefing !== 'off' && !isAps(c.previewTo, c.allowedDomains) && c.briefing === 'preview') w.push('SUGA_PREVIEW_TO is not an APS address — previews are not sent.');

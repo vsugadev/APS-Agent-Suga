@@ -124,7 +124,7 @@ test('settings: defaults ($25 cap, chat on 10 / 5 a day, briefing off) and warni
   const c = loadConfig({} as any);
   assert.deepEqual([c.monthlyBudgetUsd, c.briefing, c.briefingTime, c.modelSmall, c.chatOn, c.chatLimitStaff, c.chatLimitParent], [25, 'off', '06:45', 'claude-haiku-4-5', true, 10, 5]);
   const w = configWarnings(c, {} as any).join('\n');
-  assert.match(w, /AGENT_SUGA_SECRET/); assert.match(w, /ANTHROPIC_API_KEY/); assert.match(w, /AGENT_SUGA_PORTAL_SECRET/);
+  assert.match(w, /AGENT_SUGA_SECRET/); assert.match(w, /OLLAMA_BASE_URL/); assert.ok(!/ANTHROPIC_API_KEY/.test(w), "v0.3.0: the chat does not need an Anthropic key"); assert.match(w, /AGENT_SUGA_PORTAL_SECRET/);
   assert.match(configWarnings(loadConfig({ SUGA_BRIEFING: 'preview' } as any), {} as any).join('\n'), /SUGA_PILOT_EMAILS/, 'pilot list only matters when the briefing is on');
   const p = loadConfig({ SUGA_PRICES: '{"claude-new":[2,8]}', SUGA_BRIEFING_DAYS: 'fri,sat,sun' } as any);
   assert.deepEqual(p.prices['claude-new'], [2, 8]); assert.deepEqual(p.briefingDays, ['Fri', 'Sat', 'Sun']);
