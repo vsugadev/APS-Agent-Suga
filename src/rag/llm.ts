@@ -9,6 +9,8 @@ export interface GenerateRequest { system: string; prompt: string; temperature: 
 export interface LocalLlm {
   generate(model: string, r: GenerateRequest): Promise<string>;
   embed(model: string, texts: string[]): Promise<number[][]>;
+  /** Loads a model into memory without answering anything (wakes a scaled-to-zero Ollama host). Never throws. */
+  warm(model: string, kind: 'chat' | 'embed'): Promise<void>;
 }
 type FetchLike = (url: string, init: any) => Promise<{ status: number; json(): Promise<any> }>;
 
@@ -31,6 +33,10 @@ export class OllamaLlm implements LocalLlm {
     const out = j && j.message && typeof j.message.content === 'string' ? j.message.content : '';
     return out.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); // some open models print their reasoning first
   }
+  async warm(model: string, kind: 'chat' | 'embed'): Promise<void> {
+    // an empty request only loads the model (embedding models have no /api/generate)
+    try { await this.post(kind === 'embed' ? '/api/embed' : '/api/generate', kind === 'embed' ? { model, input: [], keep_alive: '30m' } : { model, prompt: '', keep_alive: '30m' }, 240_000); } catch { /* best effort */ }
+  }
   async embed(model: string, texts: string[]): Promise<number[][]> {
     if (!texts.length) return [];
     const j = await this.post('/api/embed', { model, input: texts }, 120_000);
@@ -41,7 +47,8 @@ export class OllamaLlm implements LocalLlm {
 
 /** Tests: a scripted model. Embeddings = bag of words hashed into 64 numbers (similar words → similar vectors). */
 export class FakeLlm implements LocalLlm {
-  prompts: GenerateRequest[] = []; embedCalls = 0; down = false; embedDown = false;
+  prompts: GenerateRequest[] = []; embedCalls = 0; down = false; embedDown = false; warmed: string[] = [];
+  async warm(model: string, _kind: 'chat' | 'embed'): Promise<void> { this.warmed.push(model); }
   constructor(public reply: (r: GenerateRequest) => string = () => 'OK') {}
   async generate(_m: string, r: GenerateRequest): Promise<string> { if (this.down) throw new Error('connect ECONNREFUSED'); this.prompts.push(r); return this.reply(r); }
   async embed(_m: string, texts: string[]): Promise<number[][]> {

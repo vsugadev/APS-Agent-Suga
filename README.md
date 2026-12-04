@@ -23,6 +23,9 @@ server (`OLLAMA_BASE_URL`) before it can answer.**
   "verify the student first". No student data is read or indexed in this version (Phase 2 adds APS email / ID + OTP).
 - **Admin priority update:** an APS Admin / Super Admin types `--Update--Prompt-Ask-Sugadev: <text>` in the Dashboard chat →
   saved as top-priority knowledge, indexed at once, audited. Anyone else is refused.
+- **Google review invitation:** parents see "Avvaiyar Padasalai America would love your feedback. Post a review to our profile." with
+  a link to https://g.page/r/CUwNOLbnb2InEAE/review once per chat, after their 2nd answer (setting `review`: text, link, timing,
+  `audience` parent | all — staff are not asked by default).
 - **Limits:** 10 answered questions a day per staff member, 5 per parent. The chat log keeps no question or answer text — only
   time, person, kind of question, outcome and response time.
 - **Daily briefing** (v0.1.0, Anthropic) is still here, **off** by default (`SUGA_BRIEFING=off`).
@@ -35,7 +38,7 @@ Settings (agent name, greetings, messages, model, sources): `<KNOWLEDGE_BASE_PAT
 ```
 npm install
 cp .env.example .env          # fill the secrets locally only — never commit .env
-npm test                      # 18 automated tests (no network, no model needed)
+npm test                      # 19 automated tests (no network, no model needed)
 npm run brief -- someone@avvaiyarpadasalai.org          # prints one briefing (real Dashboard + model, counts toward the cap)
 npm run brief -- someone@avvaiyarpadasalai.org --send   # also emails it (preview mode: to SUGA_PREVIEW_TO)
 npm run start:local           # http://localhost:8090/healthz + the daily schedule

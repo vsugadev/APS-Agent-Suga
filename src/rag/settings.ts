@@ -17,6 +17,8 @@ export interface LlmSettings {
   provider: 'ollama'; model: string; embeddingModel: string; temperature: number; maxTokens: number;
   topK: number; similarityThreshold: number; chunkSize: number; chunkOverlap: number;
 }
+/** v0.3.0 — Google review invitation shown in the chat after a few answers (once per chat). */
+export interface ReviewSettings { enabled: boolean; url: string; afterAnswers: number; audience: 'parent' | 'all'; text: Bi; button: Bi }
 export interface AgentSettings {
   enabled: boolean;
   agentName: string;
@@ -25,6 +27,7 @@ export interface AgentSettings {
   adminUpdateSaved: Bi; adminUpdateRefused: Bi;
   llm: LlmSettings;
   sources: SourceConfig[];
+  review: ReviewSettings;
 }
 
 export const DEFAULT_SETTINGS: AgentSettings = {
@@ -49,6 +52,11 @@ export const DEFAULT_SETTINGS: AgentSettings = {
   },
   adminUpdateSaved: { en: 'Priority update saved. It is used for answers from now on.', ta: 'முன்னுரிமை அறிவிப்பு சேமிக்கப்பட்டது. இனி பதில்களில் இது பயன்படுத்தப்படும்.' },
   adminUpdateRefused: { en: 'Only APS administrators can add priority updates.', ta: 'APS நிர்வாகிகள் மட்டுமே முன்னுரிமை அறிவிப்புகளைச் சேர்க்க முடியும்.' },
+  review: {
+    enabled: true, url: 'https://g.page/r/CUwNOLbnb2InEAE/review', afterAnswers: 2, audience: 'parent',
+    text: { en: 'Avvaiyar Padasalai America would love your feedback. Post a review to our profile.', ta: 'அவ்வையார் பாடசாலை அமெரிக்கா உங்கள் கருத்தை அறிய விரும்புகிறது. எங்கள் Google பக்கத்தில் ஒரு மதிப்பாய்வை இடுங்கள்.' },
+    button: { en: 'Write a Google review', ta: 'Google மதிப்பாய்வு எழுதுங்கள்' },
+  },
   llm: { provider: 'ollama', model: 'gemma3:4b', embeddingModel: 'bge-m3', temperature: 0.2, maxTokens: 500, topK: 5, similarityThreshold: 0.45, chunkSize: 1200, chunkOverlap: 150 },
   sources: [
     { id: 'aps-site', name: 'Avvaiyar Padasalai', type: 'website', url: 'https://avvaiyarpadasalai.org/', enabled: true, syncHours: 6, maxDepth: 3, maxPages: 300, allowPaths: [], excludePaths: ['/wp-admin', '/wp-login', '/cart', '/checkout', '/my-account'], audience: 'all' },
@@ -93,6 +101,11 @@ export function normalizeSettings(raw: any): AgentSettings {
       topK: num(l.topK, d.llm.topK, 1, 20), similarityThreshold: num(l.similarityThreshold, d.llm.similarityThreshold, 0, 1),
       chunkSize: num(l.chunkSize, d.llm.chunkSize, 300, 6000), chunkOverlap: num(l.chunkOverlap, d.llm.chunkOverlap, 0, 1000) },
     sources,
+    review: (() => {
+      const v = r.review || {}, dv = d.review, url = String(v.url || '').trim();
+      return { enabled: v.enabled !== false, url: /^https:\/\/[^\s"'<>]+$/i.test(url) ? url.slice(0, 500) : dv.url, afterAnswers: num(v.afterAnswers, dv.afterAnswers, 1, 20),
+        audience: v.audience === 'all' ? 'all' : 'parent', text: bi(v.text, dv.text), button: bi(v.button, dv.button) };
+    })(),
   };
 }
 

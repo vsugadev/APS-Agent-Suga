@@ -54,7 +54,8 @@ test('agent name and texts: default "Ask Suga", configurable, {name} filled in; 
   assert.deepEqual(again.sources.map((s) => s.id), ['y'], 'http and path-escaping sources refused');
   const t = setup(undefined, {}, dir);
   const h = await assist(t.d, { source: 'portal', email: 'p@gmail.com', hello: true });
-  assert.equal(h.status, 'HELLO'); assert.equal(h.agentName, 'Ask Avvai'); assert.match(h.answer, /Welcome to Ask Avvai/); assert.ok(!/Ask Suga/.test(h.answer));
+  assert.equal(h.status, 'HELLO'); assert.equal(h.agentName, 'Ask Avvai');
+  assert.deepEqual(t.llm.warmed, ['gemma3:4b', 'bge-m3'], 'opening the chat wakes the local model'); assert.match(h.answer, /Welcome to Ask Avvai/); assert.ok(!/Ask Suga/.test(h.answer));
   assert.deepEqual(h.choices!.map((c) => c.label), ['English', 'தமிழ்']);
   assert.equal(normalizeSettings({ llm: { topK: 999, temperature: -1 } }).llm.topK, 5, 'out-of-range values fall back to defaults');
 });
@@ -244,4 +245,18 @@ test('signed chat endpoint: hello / language pass through; config endpoint is pu
   assert.equal((h.body.result as any).status, 'HELLO');
   assert.equal((await handleChat(t.d, new Nonces(), body({ source: 'portal', email: 'p@gmail.com', hello: true }, 'd1'.repeat(32)))).body.code, 'BAD_SIGNATURE');
   assert.equal(anthropicCalls, 0, 'Anthropic API calls = 0');
+});
+
+test('Google review invitation: parents get it with answers, in the chosen language; staff do not; can be turned off', async () => {
+  const t = setup(() => 'The fee is $250.');
+  t.indexer.store.put(doc('fee', 'Fees'), [{ id: 'fee#0', docId: 'fee', heading: 'Fees', text: 'The APS enrollment fee is $250.' }]); await t.indexer.embedPending();
+  const en = await assist(t.d, { source: 'portal', email: 'p@gmail.com', language: 'en', question: 'What is the enrollment fee?' });
+  assert.deepEqual(en.review, { url: 'https://g.page/r/CUwNOLbnb2InEAE/review', text: 'Avvaiyar Padasalai America would love your feedback. Post a review to our profile.', button: 'Write a Google review', afterAnswers: 2 });
+  const ta = await assist(t.d, { source: 'portal', email: 'p@gmail.com', language: 'ta', question: 'What is the enrollment fee?' });
+  assert.match(ta.review!.text, /அவ்வையார் பாடசாலை/);
+  assert.equal((await assist(t.d, { source: 'dashboard', email: 'priya' + D, language: 'en', question: 'What is the enrollment fee?' })).review, undefined, 'staff are not asked for reviews');
+  assert.equal((await assist(t.d, { source: 'portal', email: 'p@gmail.com', language: 'en', question: "What is my kid's attendance?" })).review, undefined, 'not on a verification prompt');
+  t.settingsFile.save({ review: { enabled: false } });
+  assert.equal((await assist(t.d, { source: 'portal', email: 'p@gmail.com', language: 'en', question: 'What is the enrollment fee?' })).review, undefined);
+  assert.equal(normalizeSettings({ review: { url: 'javascript:alert(1)' } }).review.url, 'https://g.page/r/CUwNOLbnb2InEAE/review', 'only https links');
 });

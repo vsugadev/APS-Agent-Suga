@@ -31,6 +31,8 @@ export interface AssistResult {
   answer: string; remaining: number; status: 'HELLO' | 'CHOOSE_LANGUAGE' | 'LANGUAGE_SET' | 'ANSWERED' | 'NO_INFO' | 'VERIFY_STUDENT' | 'UPDATE_SAVED' | 'REFUSED' | 'LIMIT' | 'OFF' | 'UNAVAILABLE';
   agentName: string; language?: Lang; category?: Category; sources?: { title: string; url: string }[];
   choices?: { id: Lang; label: string }[];
+  /** v0.3.0: the chat window shows this once, after `afterAnswers` answers (Google review invitation). */
+  review?: { url: string; text: string; button: string; afterAnswers: number };
 }
 
 const CHOICES: { id: Lang; label: string }[] = [{ id: 'en', label: 'English' }, { id: 'ta', label: 'தமிழ்' }];
@@ -60,6 +62,12 @@ function contextBlock(hits: Hit[]): string {
   return hits.map((h, i) => '[' + (i + 1) + (h.doc.kind === 'priority' ? ' PRIORITY UPDATE ' + h.doc.updatedAt.slice(0, 10) : '') + '] ' + h.doc.title + (h.chunk.heading && h.chunk.heading !== h.doc.title ? ' — ' + h.chunk.heading : '') + '\n' + h.chunk.text).join('\n\n');
 }
 
+function reviewFor(s: AgentSettings, audience: 'staff' | 'parent', lang: Lang): AssistResult['review'] {
+  const r = s.review;
+  if (!r.enabled || !r.url || (r.audience === 'parent' && audience !== 'parent')) return undefined;
+  return { url: r.url, text: r.text[lang], button: r.button[lang], afterAnswers: r.afterAnswers };
+}
+
 export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistResult> {
   const s = d.settings(), name = s.agentName, started = Date.now();
   const email = String(input.email || '').toLowerCase(), day = nyParts(d.now()).date;
@@ -74,6 +82,8 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
 
   let lang = pickLanguage(s, input);
   const greeting = (l: Lang) => text(s, s.greeting, l) + '\n\n' + text(s, s.chooseLanguage, l);
+  // a new chat window: start loading the models now (an Ollama host that scaled to zero wakes while the person reads the greeting)
+  if (input.hello) { void d.llm.warm(s.llm.model, 'chat'); void d.llm.warm(s.llm.embeddingModel, 'embed'); }
   if (input.hello) return { ...base, answer: s.languageMode === 'ask' ? greeting('en') : text(s, s.greeting, s.languageMode), remaining: -1, status: 'HELLO', choices: s.languageMode === 'ask' ? CHOICES : undefined, language: lang || undefined };
   const question = String(input.question || '').trim().slice(0, 1000);
   for (const [re, l] of LANG_WORDS) if (re.test(question)) return { ...base, answer: text(s, s.languageSet, l), remaining: -1, status: 'LANGUAGE_SET', language: l };
@@ -104,7 +114,8 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
   try { qvec = Float32Array.from((await d.llm.embed(s.llm.embeddingModel, [question]))[0]); } catch { qvec = null; }
   const hits = d.knowledge.search(question, qvec, s.llm.embeddingModel, { topK: s.llm.topK, threshold: s.llm.similarityThreshold, audience });
   const remainingAfter = Math.max(0, limit - used - 1);
-  if (!hits.length) { await log('ANSWERED', category + ';no-hits'); return { ...base, answer: text(s, s.noInfo, lang), remaining: remainingAfter, status: 'NO_INFO', language: lang, category }; }
+  const review = reviewFor(s, audience, lang);
+  if (!hits.length) { await log('ANSWERED', category + ';no-hits'); return { ...base, answer: text(s, s.noInfo, lang), remaining: remainingAfter, status: 'NO_INFO', language: lang, category, review }; }
   let out: string;
   try {
     out = await d.llm.generate(s.llm.model, { system: systemPrompt(s, lang, audience), prompt: 'CONTEXT:\n' + contextBlock(hits) + '\n\nQUESTION: ' + question, temperature: s.llm.temperature, maxTokens: s.llm.maxTokens });
@@ -113,7 +124,7 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
     await log('ERROR', category);
     return { ...base, answer: text(s, s.fallback, lang), remaining: Math.max(0, limit - used), status: 'UNAVAILABLE', language: lang, category };
   }
-  if (!out || /^\s*NO_INFO\b/.test(out)) { await log('ANSWERED', category + ';no-info'); return { ...base, answer: text(s, s.noInfo, lang), remaining: remainingAfter, status: 'NO_INFO', language: lang, category }; }
+  if (!out || /^\s*NO_INFO\b/.test(out)) { await log('ANSWERED', category + ';no-info'); return { ...base, answer: text(s, s.noInfo, lang), remaining: remainingAfter, status: 'NO_INFO', language: lang, category, review }; }
   const sources: { title: string; url: string }[] = [];
   for (const h of hits.slice(0, 3)) {
     const t = h.doc.kind === 'priority' ? (lang === 'ta' ? 'APS அறிவிப்பு' : 'APS announcement') : (d.settings().sources.find((x) => x.id === h.doc.sourceId)?.name || h.doc.title);
@@ -121,5 +132,5 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
   }
   const answerText = out.trim().slice(0, 3000) + '\n\n' + (lang === 'ta' ? 'ஆதாரம்: ' : 'Source: ') + sources.map((x) => x.title).join(', ');
   await log('ANSWERED', category);
-  return { ...base, answer: answerText, remaining: remainingAfter, status: 'ANSWERED', language: lang, category, sources };
+  return { ...base, answer: answerText, remaining: remainingAfter, status: 'ANSWERED', language: lang, category, sources, review };
 }
