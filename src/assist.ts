@@ -28,6 +28,8 @@ export interface AssistInput {
   history?: { role: string; text: string }[];
   /** v0.3.2: the Parent Portal role of the asker (PARENT, PORTAL_ADMIN, PORTAL_SUPPORT, EVALUATOR) - only parents get the review invitation. */
   portalRole?: string;
+  /** v0.39.2 / v0.3.3: the Dashboard role of the asker (admin, headmaster, teacher, student, …). Students are treated like the public. */
+  dashRole?: string;
 }
 export interface AssistResult {
   answer: string; remaining: number; status: 'HELLO' | 'CHOOSE_LANGUAGE' | 'LANGUAGE_SET' | 'ANSWERED' | 'NO_INFO' | 'VERIFY_STUDENT' | 'UPDATE_SAVED' | 'REFUSED' | 'LIMIT' | 'OFF' | 'UNAVAILABLE';
@@ -73,7 +75,8 @@ function reviewFor(s: AgentSettings, audience: 'staff' | 'parent', lang: Lang): 
 export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistResult> {
   const s = d.settings(), name = s.agentName, started = Date.now();
   const email = String(input.email || '').toLowerCase(), day = nyParts(d.now()).date;
-  const audience = input.source === 'dashboard' ? 'staff' : 'parent';
+  const isStudent = input.source === 'dashboard' && input.dashRole === 'student';
+  const audience = input.source === 'dashboard' && !isStudent ? 'staff' : 'parent'; // students: public knowledge + the parent guide
   const limit = audience === 'staff' ? d.cfg.chatLimitStaff : d.cfg.chatLimitParent;
   const base = { agentName: name };
   const log = async (status: ChatRow['status'], category: string, role = audience) => {
@@ -103,7 +106,7 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
   }
   if (category === 'STUDENT_SPECIFIC') {
     await log('REFUSED', category);
-    return { ...base, answer: text(s, audience === 'parent' ? s.verifyStudent : s.staffStudent, lang), remaining: -1, status: 'VERIFY_STUDENT', language: lang, category };
+    return { ...base, answer: text(s, isStudent ? s.studentSelf : audience === 'parent' ? s.verifyStudent : s.staffStudent, lang), remaining: -1, status: 'VERIFY_STUDENT', language: lang, category };
   }
 
   const used = await d.store.chatCount(day, email).catch(() => 0);
@@ -120,7 +123,7 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
   let hits = d.knowledge.search(question, qvec, s.llm.embeddingModel, { ...searchOpts, kinds: ['priority', 'website'] });
   if (!hits.length) hits = d.knowledge.search(question, qvec, s.llm.embeddingModel, { ...searchOpts, kinds: ['local'] });
   const remainingAfter = Math.max(0, limit - used - 1);
-  const review = input.portalRole && input.portalRole !== 'PARENT' ? undefined : reviewFor(s, audience, lang);
+  const review = (input.portalRole && input.portalRole !== 'PARENT') || isStudent ? undefined : reviewFor(s, audience, lang);
   if (!hits.length) { await log('ANSWERED', category + ';no-hits'); return { ...base, answer: text(s, s.noInfo, lang), remaining: remainingAfter, status: 'NO_INFO', language: lang, category, review }; }
   let out: string;
   try {

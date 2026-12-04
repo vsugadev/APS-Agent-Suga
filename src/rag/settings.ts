@@ -23,7 +23,7 @@ export interface AgentSettings {
   enabled: boolean;
   agentName: string;
   languageMode: 'ask' | Lang;          // ask = English / தமிழ் buttons at the start of every chat
-  greeting: Bi; fallback: Bi; noInfo: Bi; verifyStudent: Bi; staffStudent: Bi; languageSet: Bi; chooseLanguage: Bi;
+  greeting: Bi; fallback: Bi; noInfo: Bi; verifyStudent: Bi; staffStudent: Bi; studentSelf: Bi; languageSet: Bi; chooseLanguage: Bi;
   adminUpdateSaved: Bi; adminUpdateRefused: Bi;
   llm: LlmSettings;
   sources: SourceConfig[];
@@ -45,6 +45,10 @@ export const DEFAULT_SETTINGS: AgentSettings = {
   verifyStudent: {
     en: "To protect your student's information, I need to verify the student first.\n\nPlease provide the Student APS Email Address or APS ID.",
     ta: 'உங்கள் மாணவரின் தகவலைப் பாதுகாக்க, முதலில் மாணவரைச் சரிபார்க்க வேண்டும்.\n\nமாணவரின் APS மின்னஞ்சல் முகவரி அல்லது APS ID-ஐத் தரவும்.',
+  },
+  studentSelf: {
+    en: 'Your own classes, attendance, homework and grades are on your Dashboard screens (Classes, Attendance, Examination). I answer general questions about APS here.',
+    ta: 'உங்கள் வகுப்புகள், வருகை, வீட்டுப்பாடம், மதிப்பெண்கள் உங்கள் Dashboard திரைகளில் (Classes, Attendance, Examination) உள்ளன. இங்கு APS பற்றிய பொதுவான கேள்விகளுக்குப் பதில் தருகிறேன்.',
   },
   staffStudent: {
     en: "Student details are on your Dashboard screens (open the student's class). I don't answer student-specific questions here yet.",
@@ -93,7 +97,7 @@ export function normalizeSettings(raw: any): AgentSettings {
     agentName: str(r.agentName, d.agentName, 40),
     languageMode: r.languageMode === 'en' || r.languageMode === 'ta' ? r.languageMode : 'ask',
     greeting: bi(r.greeting, d.greeting), fallback: bi(r.fallback, d.fallback), noInfo: bi(r.noInfo, d.noInfo),
-    verifyStudent: bi(r.verifyStudent, d.verifyStudent), staffStudent: bi(r.staffStudent, d.staffStudent),
+    verifyStudent: bi(r.verifyStudent, d.verifyStudent), staffStudent: bi(r.staffStudent, d.staffStudent), studentSelf: bi(r.studentSelf, d.studentSelf),
     languageSet: bi(r.languageSet, d.languageSet), chooseLanguage: bi(r.chooseLanguage, d.chooseLanguage),
     adminUpdateSaved: bi(r.adminUpdateSaved, d.adminUpdateSaved), adminUpdateRefused: bi(r.adminUpdateRefused, d.adminUpdateRefused),
     llm: { provider: 'ollama', model: str(l.model, d.llm.model, 80), embeddingModel: str(l.embeddingModel, d.llm.embeddingModel, 80),

@@ -22,6 +22,10 @@
     "en": "Student details are on your Dashboard screens (open the student's class). I don't answer student-specific questions here yet.",
     "ta": "மாணவர் விவரங்கள் உங்கள் Dashboard திரைகளில் உள்ளன (மாணவரின் வகுப்பைத் திறக்கவும்). இங்கு மாணவர் சார்ந்த கேள்விகளுக்கு இன்னும் பதில் தருவதில்லை."
   },
+  "studentSelf": {
+    "en": "Your own classes, attendance, homework and grades are on your Dashboard screens (Classes, Attendance, Examination). I answer general questions about APS here.",
+    "ta": "உங்கள் வகுப்புகள், வருகை, வீட்டுப்பாடம், மதிப்பெண்கள் உங்கள் Dashboard திரைகளில் (Classes, Attendance, Examination) உள்ளன. இங்கு APS பற்றிய பொதுவான கேள்விகளுக்குப் பதில் தருகிறேன்."
+  },
   "languageSet": {
     "en": "I will respond in English. What would you like to know?",
     "ta": "நான் தமிழில் பதில் சொல்கிறேன். உங்களுக்கு என்ன தெரிய வேண்டும்?"

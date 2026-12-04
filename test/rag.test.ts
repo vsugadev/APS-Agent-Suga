@@ -326,3 +326,17 @@ test('v0.3.2 Portal staff: admins and support may ask (public knowledge); only p
   const parent = await assist(t.d, { source: 'portal', email: 'p@gmail.com', portalRole: 'PARENT', language: 'en', question: 'What is the enrollment fee?' });
   assert.ok(parent.review, 'parents still get it');
 });
+
+test('v0.3.3 students in the Dashboard: public answers (no staff guide), "your own details are on your Dashboard", no review invitation', async () => {
+  const t = setup(() => 'Classes are on Friday evenings.');
+  t.indexer.store.put(doc('times', 'Class times'), [{ id: 't#0', docId: 'times', heading: 'Class times', text: 'APS classes are held on Friday evenings Eastern Time.' }]);
+  t.indexer.store.put({ id: 'staff-guide:staff-help.md', sourceId: 'staff-guide', kind: 'local', url: 'staff-help.md', title: 'APS Dashboard Help Guide', hash: 's', audience: 'staff', updatedAt: '2026-11-01T00:00:00Z' },
+    [{ id: 's#0', docId: 'staff-guide:staff-help.md', heading: 'Temp Teacher', text: 'To assign a Temp Teacher open Classes and choose Temp Teacher.' }]);
+  await t.indexer.embedPending();
+  const a = await assist(t.d, { source: 'dashboard', dashRole: 'student', email: 'meena_aps5555' + D, language: 'en', question: 'When are the classes?' });
+  assert.equal(a.status, 'ANSWERED'); assert.equal(a.review, undefined);
+  const g = await assist(t.d, { source: 'dashboard', dashRole: 'student', email: 'meena_aps5555' + D, language: 'en', question: 'How do I assign a Temp Teacher?' });
+  assert.notEqual(g.status, 'ANSWERED', 'the staff guide is not used for students');
+  const own = await assist(t.d, { source: 'dashboard', dashRole: 'student', email: 'meena_aps5555' + D, language: 'en', question: "What is my kid's attendance?" });
+  assert.equal(own.status, 'VERIFY_STUDENT'); assert.match(own.answer, /your Dashboard screens/);
+});

@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File docs\ask-suga-round.ps1 -Deploy    # push the three apps first (asks before each push)
 #
 # What it checks (PASS / WARN / FAIL table at the end):
-#   versions running (Agent Suga 0.3.2 with settings from the repository, Dashboard 0.39.1, Parent Portal 0.25.1)
+#   versions running (Agent Suga 0.3.3 with settings from the repository, Dashboard 0.39.2, Parent Portal 0.25.2)
 #   Key Vault references resolved on all three apps; the Dashboard page carries the Ask Suga script
 #   website crawl (www.avvaiyarpadasalai.org, www.amchats.org) and the guides
 #   real questions through Agent Suga + Ollama: greeting, English answer, Tamil answer, student question -> verification,
@@ -47,16 +47,16 @@ function Push-Repo($dir, [string[]]$paths, $message) {
 if ($Deploy) {
   "1/3 Deploying (each push asks first)"
   Copy-Item (Join-Path $root "APS Agent Suga\docs\azure-deploy.yml.txt") (Join-Path $root "APS Agent Suga\.github\workflows\azure-deploy.yml") -Force
-  Push-Repo "APS Agent Suga" @(".") "Ask Suga v0.3.2: settings in config/agent-settings.json, 210 s window, portal staff role, websites first"
-  Push-Repo "APS-Dashboard-Azure" @("src", "test", "docs", "package.json", "package-lock.json", "aps_dashboard_Azure_prompt.txt") "v0.39.1: Ask Suga waits up to 210 s; neutral assistant messages"
-  Push-Repo "APS Parent Portal" @("src", "test", "docs", "public", "package.json", "package-lock.json", "CHANGELOG.md") "v0.25.1: Ask Suga for admins/support/evaluators, 210 s wait, neutral messages"
+  Push-Repo "APS Agent Suga" @(".") "Ask Suga v0.3.3: settings in config/agent-settings.json, 210 s window, portal staff + students, websites first"
+  Push-Repo "APS-Dashboard-Azure" @("src", "test", "docs", "public", "package.json", "package-lock.json", "aps_dashboard_Azure_prompt.txt") "v0.39.2: Ask Suga new look with animated avatar beside the chat bubble, students too, 210 s wait"
+  Push-Repo "APS Parent Portal" @("src", "test", "docs", "public", "package.json", "package-lock.json", "CHANGELOG.md") "v0.25.2: Ask Suga new look with animated avatar, for admins/support/evaluators, 210 s wait"
   ""; "Waiting for GitHub Actions to deploy (checks every 30 s, up to 20 minutes)..."
   $deadline = (Get-Date).AddMinutes(20)
   do {
     $s = Get-Json "$sugaUrl/healthz"; $d = Get-Json "$dashUrl/healthz"; $p = Get-Json "$portalUrl/health"
     $state = "Agent Suga " + $(if ($s) { $s.version } else { '-' }) + " | Dashboard " + $(if ($d) { $d.version } else { '-' }) + " | Portal " + $(if ($p) { $p.version } else { '-' })
     "    $(Get-Date -Format HH:mm:ss)  $state"
-    if ($s -and $d -and $p -and $s.version -eq '0.3.2' -and $d.version -eq '0.39.1' -and $p.version -eq '0.25.1') { break }
+    if ($s -and $d -and $p -and $s.version -eq '0.3.3' -and $d.version -eq '0.39.2' -and $p.version -eq '0.25.2') { break }
     Start-Sleep -Seconds 30
   } while ((Get-Date) -lt $deadline)
 }
@@ -64,11 +64,11 @@ if ($Deploy) {
 # ---------------------------------------------------------------- 2. what is running
 ""; "2/3 Checking what is running"
 $s = Get-Json "$sugaUrl/healthz"; $d = Get-Json "$dashUrl/healthz"; $p = Get-Json "$portalUrl/health"
-Add-Result 4 "Agent Suga version" $(if ($s -and $s.version -eq '0.3.2') { 'PASS' } else { 'FAIL' }) $(if ($s) { "running $($s.version)" } else { 'no answer from /healthz' })
+Add-Result 4 "Agent Suga version" $(if ($s -and $s.version -eq '0.3.3') { 'PASS' } else { 'FAIL' }) $(if ($s) { "running $($s.version)" } else { 'no answer from /healthz' })
 Add-Result 4 "Settings from the repository" $(if ($s -and $s.settings -eq 'repository') { 'PASS' } else { 'FAIL' }) $(if ($s) { "settings = $($s.settings), agent name = $($s.agentName)" } else { '' })
 Add-Result 4 "Local model configured" $(if ($s -and $s.localModel.configured) { 'PASS' } else { 'FAIL' }) $(if ($s) { "$($s.localModel.model) / $($s.localModel.embeddingModel)" } else { '' })
-Add-Result 5 "Dashboard version" $(if ($d -and $d.version -eq '0.39.1') { 'PASS' } else { 'FAIL' }) $(if ($d) { "running $($d.version)" } else { 'no answer' })
-Add-Result 5 "Parent Portal version" $(if ($p -and $p.version -eq '0.25.1') { 'PASS' } else { 'FAIL' }) $(if ($p) { "running $($p.version)" } else { 'no answer' })
+Add-Result 5 "Dashboard version" $(if ($d -and $d.version -eq '0.39.2') { 'PASS' } else { 'FAIL' }) $(if ($d) { "running $($d.version)" } else { 'no answer' })
+Add-Result 5 "Parent Portal version" $(if ($p -and $p.version -eq '0.25.2') { 'PASS' } else { 'FAIL' }) $(if ($p) { "running $($p.version)" } else { 'no answer' })
 
 foreach ($pair in @(@("aps-agent-suga", "AGENT_SUGA_SECRET"), @("aps-agent-suga", "AGENT_SUGA_PORTAL_SECRET"), @("aps-dashboard-ap", "AGENT_SUGA_SECRET"), @("aps-parent-portal-test", "AGENT_SUGA_PORTAL_SECRET"))) {
   $app = $pair[0]; $name = $pair[1]
@@ -141,6 +141,9 @@ if (-not $portalSecret -or -not $dashSecret) {
   $up = Ask-Suga $portalSecret @{ source = 'portal'; email = $parent; portalRole = 'PARENT'; language = 'en'; question = '--Update--Prompt-Ask-Sugadev: self-test, must be refused' }
   Add-Result 9 "Priority update from a non-admin is refused" $(if ($up.ok -and $up.result.status -eq 'REFUSED') { 'PASS' } else { 'FAIL' }) $(if ($up.ok) { "$($up.result.status): $(Short $up.result.answer)" } else { $up.error })
 
+  $stu = Ask-Suga $dashSecret @{ source = 'dashboard'; dashRole = 'student'; email = "suga-student-$stamp@avvaiyarpadasalai.org"; language = 'en'; question = 'Is Avvaiyar Padasalai a virtual school?' }
+  Add-Result 5 "Student in the Dashboard gets a public answer ($($stu.secs) s)" $(if ($stu.ok -and ($stu.result.status -eq 'ANSWERED' -or $stu.result.status -eq 'NO_INFO') -and -not $stu.result.review) { 'PASS' } else { 'FAIL' }) $(if ($stu.ok) { "$($stu.result.status): $(Short $stu.result.answer)" } else { $stu.error })
+
   $sf = Ask-Suga $dashSecret @{ source = 'dashboard'; email = $staff; language = 'en'; question = 'How do I assign a Temp Teacher?' }
   Add-Result 6 "Staff question through the Dashboard secret ($($sf.secs) s)" $(if ($sf.ok -and ($sf.result.status -eq 'ANSWERED' -or $sf.result.status -eq 'NO_INFO')) { 'PASS' } else { 'FAIL' }) $(if ($sf.ok) { "$($sf.result.status): $(Short $sf.result.answer)" } else { $sf.error })
 }
@@ -152,7 +155,7 @@ $fails = @($results | Where-Object { $_.Result -eq 'FAIL' }).Count; $warns = @($
 "PASS $(@($results | Where-Object { $_.Result -eq 'PASS' }).Count)   WARN $warns   FAIL $fails"
 ""
 "Still to check by hand in the browser (Ctrl+F5 first):"
-"  [5]  Dashboard as Admin, as HM/VP and as a teacher: the Ask Suga button shows (students: no button - by design)"
+"  [5]  Dashboard as Admin, HM/VP, teacher and student: the Ask Suga button (avatar) shows beside the chat bubble; open the chat - Ask Suga moves left"
 "  [5]  Parent Portal as Super Admin and as a parent: the Ask Suga button shows"
 "  [8]  Read the Tamil answer above - is the Tamil good and is the speed acceptable?"
 "  [9]  Dashboard as Admin: --Update--Prompt-Ask-Sugadev: <a real announcement>  -> 'Priority update saved', then ask about it"
