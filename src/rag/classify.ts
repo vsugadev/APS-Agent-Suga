@@ -11,6 +11,8 @@ export type Category = 'PUBLIC_KNOWLEDGE' | 'STUDENT_SPECIFIC' | 'ADMIN_UPDATE' 
 
 const CHILD = /\b(my|our)\s+(child|children|kid|kids|son|sons|daughter|daughters|student|students|boy|girl)\b|\b(his|her)\s+(grade|grades|marks?|scores?|attendance|homework|assignments?|class|classes|teacher|nilai|progress|report)\b|என்\s*(மகன்|மகள்|குழந்தை|பிள்ளை|மாணவ)|என்னுடைய\s*(மகன்|மகள்|குழந்தை|பிள்ளை)|(மகனின்|மகளின்|குழந்தையின்|பிள்ளையின்)/iu;
 const DATA = /\b(class|classes|grades?|marks?|scores?|attendance|absent|absences|present|late|homework|assignments?|missing|submitted|turned in|classroom|report card|progress|teacher|nilai|level|class time|class link|meet link|doing)\b|வருகை|மதிப்பெண்|வீட்டுப்பாட|பணி|வகுப்பு|ஆசிரியர்|நிலை|தரம்|முன்னேற்ற/iu;
+const PROCESS = /\b(register|registration|re-?register|enrol+|re-?enrol+|enrol+ment|admission|admit|sign\s?up|join|renew|renewal|fee|fees|pay|payment|cost|tuition|books?|syllabus|curriculum|calendar|holidays?|volunteer|age limit|eligib\w*)\b|பதிவு|சேர்க்கை|சேர்க்க|கட்டணம்/iu;
+const PERSONAL_DATA = /\b(grades?|marks?|scores?|attendance|absent|absences|late|homework|assignments?|missing|submitted|report card|progress|teacher|doing|result|results)\b|வருகை|மதிப்பெண்|வீட்டுப்பாட|முன்னேற்ற|ஆசிரியர்/iu;
 const STUDENT_EMAIL = /\b[\w.+-]+@avvaiyarpadasalai\.org\b/i; // any APS address in a question (staff addresses included: never answered from public knowledge)
 const APS_ID = /\bAPS[-\s]?\d{3,}\b|\b\d{10,13}\b/i;
 const NAME_POSSESSIVE = /\b[A-Z][a-z]{1,30}'s\s+(current\s+)?(grade|grades|marks?|scores?|attendance|homework|assignments?|class|classes|teacher|nilai|progress|report)\b/;
@@ -30,6 +32,8 @@ export function classifyByRules(q: string, ctx: ClassifyContext): Category | 'MA
   if (STUDENT_EMAIL.test(s) || APS_ID.test(s)) return 'STUDENT_SPECIFIC';
   if (NAME_POSSESSIVE.test(s)) return 'STUDENT_SPECIFIC';
   const child = CHILD.test(s), data = DATA.test(s);
+  // v0.4.0: "how do I register my child again?", "what is the fee for my kids?" are public questions about APS processes
+  if (child && PROCESS.test(s) && !PERSONAL_DATA.test(s)) return 'PUBLIC_KNOWLEDGE';
   if (child && data) return 'STUDENT_SPECIFIC';
   if (child) return 'MAYBE_STUDENT';
   if (/\b[Hh]ow\s+is\s+[A-Z][a-z]+\s+doing\b/.test(s)) return 'STUDENT_SPECIFIC';

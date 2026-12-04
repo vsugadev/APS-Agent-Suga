@@ -12,7 +12,11 @@ export interface SourceConfig {
   id: string; name: string; type: 'website' | 'local'; url: string; enabled: boolean;
   syncHours: number; maxDepth: number; maxPages: number; allowPaths: string[]; excludePaths: string[];
   audience: 'all' | 'staff' | 'parent';
+  /** v0.4.0: more start pages, read the sitemap, how much this source counts in search (1 = normal) */
+  startUrls?: string[]; useSitemap?: boolean; weight?: number;
 }
+/** v0.4.0 retrieval settings */
+export interface RetrievalSettings { currentAcademicYear: string; maxContextChars: number; maxPerPage: number; queryExpansion: boolean; secondPass: boolean }
 export interface LlmSettings {
   provider: 'ollama'; model: string; embeddingModel: string; temperature: number; maxTokens: number;
   topK: number; similarityThreshold: number; chunkSize: number; chunkOverlap: number;
@@ -28,6 +32,7 @@ export interface AgentSettings {
   llm: LlmSettings;
   sources: SourceConfig[];
   review: ReviewSettings;
+  retrieval: RetrievalSettings;
 }
 
 export const DEFAULT_SETTINGS: AgentSettings = {
@@ -61,10 +66,13 @@ export const DEFAULT_SETTINGS: AgentSettings = {
     text: { en: 'Avvaiyar Padasalai America would love your feedback. Post a review to our profile.', ta: 'அவ்வையார் பாடசாலை அமெரிக்கா உங்கள் கருத்தை அறிய விரும்புகிறது. எங்கள் Google பக்கத்தில் ஒரு மதிப்பாய்வை இடுங்கள்.' },
     button: { en: 'Write a Google review', ta: 'Google மதிப்பாய்வு எழுதுங்கள்' },
   },
-  llm: { provider: 'ollama', model: 'gemma3:4b', embeddingModel: 'bge-m3', temperature: 0.2, maxTokens: 500, topK: 5, similarityThreshold: 0.45, chunkSize: 1200, chunkOverlap: 150 },
+  retrieval: { currentAcademicYear: '2026-27', maxContextChars: 6000, maxPerPage: 3, queryExpansion: true, secondPass: true },
+  llm: { provider: 'ollama', model: 'gemma3:4b', embeddingModel: 'bge-m3', temperature: 0.2, maxTokens: 500, topK: 8, similarityThreshold: 0.45, chunkSize: 1200, chunkOverlap: 150 },
   sources: [
-    { id: 'aps-site', name: 'Avvaiyar Padasalai', type: 'website', url: 'https://www.avvaiyarpadasalai.org/', enabled: true, syncHours: 6, maxDepth: 3, maxPages: 300, allowPaths: [], excludePaths: ['/wp-admin', '/wp-login', '/cart', '/checkout', '/my-account'], audience: 'all' },
-    { id: 'amchats-site', name: 'American Charitable Tamil Society', type: 'website', url: 'https://www.amchats.org/', enabled: true, syncHours: 6, maxDepth: 3, maxPages: 300, allowPaths: [], excludePaths: ['/wp-admin', '/wp-login', '/cart', '/checkout', '/my-account'], audience: 'all' },
+    { id: 'aps-site', name: 'Avvaiyar Padasalai', type: 'website', url: 'https://www.avvaiyarpadasalai.org/', enabled: true, syncHours: 6, maxDepth: 4, maxPages: 300, allowPaths: [], excludePaths: ['/wp-admin', '/wp-login', '/cart', '/checkout', '/my-account'], audience: 'all',
+      startUrls: ['https://www.avvaiyarpadasalai.org/ay.html', 'https://www.avvaiyarpadasalai.org/syllabus.html', 'https://www.avvaiyarpadasalai.org/calendar.html'], useSitemap: true, weight: 1 },
+    { id: 'amchats-site', name: 'American Charitable Tamil Society', type: 'website', url: 'https://www.amchats.org/', enabled: true, syncHours: 6, maxDepth: 4, maxPages: 300, allowPaths: [], excludePaths: ['/wp-admin', '/wp-login', '/cart', '/checkout', '/my-account'], audience: 'all',
+      startUrls: [], useSitemap: true, weight: 0.85 },
     { id: 'parent-guide', name: 'APS Parent Portal guide', type: 'local', url: 'parent-help.md', enabled: true, syncHours: 6, maxDepth: 0, maxPages: 1, allowPaths: [], excludePaths: [], audience: 'parent' },
     { id: 'staff-guide', name: 'APS Dashboard Help Guide', type: 'local', url: 'staff-help.md', enabled: true, syncHours: 6, maxDepth: 0, maxPages: 1, allowPaths: [], excludePaths: [], audience: 'staff' },
   ],
@@ -90,7 +98,9 @@ export function normalizeSettings(raw: any): AgentSettings {
     if (sources.some((x) => x.id === id)) continue;
     sources.push({ id, name: str(s.name, id, 80), type, url, enabled: s.enabled !== false,
       syncHours: num(s.syncHours, 6, 1, 168), maxDepth: num(s.maxDepth, 3, 0, 6), maxPages: num(s.maxPages, 300, 1, 2000),
-      allowPaths: paths(s.allowPaths), excludePaths: paths(s.excludePaths), audience: s.audience === 'staff' || s.audience === 'parent' ? s.audience : 'all' });
+      allowPaths: paths(s.allowPaths), excludePaths: paths(s.excludePaths), audience: s.audience === 'staff' || s.audience === 'parent' ? s.audience : 'all',
+      ...(type === 'website' ? { startUrls: (Array.isArray(s.startUrls) ? s.startUrls : []).filter((u: unknown) => typeof u === 'string' && /^https:\/\/[^\s/]+/i.test(u)).slice(0, 50),
+        useSitemap: s.useSitemap !== false, weight: num(s.weight, 1, 0.1, 2) } : {}) });
   }
   return {
     enabled: r.enabled !== false,
@@ -110,8 +120,16 @@ export function normalizeSettings(raw: any): AgentSettings {
       return { enabled: v.enabled !== false, url: /^https:\/\/[^\s"'<>]+$/i.test(url) ? url.slice(0, 500) : dv.url, afterAnswers: num(v.afterAnswers, dv.afterAnswers, 1, 20),
         audience: v.audience === 'all' ? 'all' : 'parent', text: bi(v.text, dv.text), button: bi(v.button, dv.button) };
     })(),
+    retrieval: (() => {
+      const v = r.retrieval || {}, dv = d.retrieval, y = String(v.currentAcademicYear || '').trim();
+      return { currentAcademicYear: /^20\d{2}-\d{2}$/.test(y) ? y : dv.currentAcademicYear, maxContextChars: num(v.maxContextChars, dv.maxContextChars, 1500, 20000),
+        maxPerPage: num(v.maxPerPage, dv.maxPerPage, 1, 10), queryExpansion: v.queryExpansion !== false, secondPass: v.secondPass !== false };
+    })(),
   };
 }
+
+/** "2026-27" → "ay2026_27" (the academic-year token used by search) */
+export const yearToken = (y: string) => { const m = /^(20\d{2})-(\d{2})$/.exec(y); return m ? 'ay' + m[1] + '_' + m[2] : ''; };
 
 /** {name} → the configured agent name. */
 export const text = (s: AgentSettings, b: Bi, lang: Lang) => b[lang].split('{name}').join(s.agentName);

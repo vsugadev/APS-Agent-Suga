@@ -1,4 +1,4 @@
-/** Agent Suga web app: /healthz, the chat API (local RAG + local model, v0.3.0), the knowledge sync and the briefing schedule. */
+/** Agent Suga web app: /healthz, the chat API (local RAG + local model, v0.3.0; hybrid retrieval + crawl diagnostics v0.4.0), the knowledge sync and the briefing schedule. */
 import express from 'express';
 import { loadConfig, configWarnings } from './config';
 import { buildDeps } from './app';
@@ -6,7 +6,7 @@ import { startBriefingSchedule } from './scheduler';
 import { mountChat } from './chatApi';
 import { nyParts } from './time';
 
-export const VERSION = '0.3.3';
+export const VERSION = '0.4.0';
 
 export async function main(): Promise<void> {
   const cfg = loadConfig();
@@ -24,7 +24,8 @@ export async function main(): Promise<void> {
     const k = d.knowledge.counts(), s = d.settings();
     res.json({ ok: true, app: 'aps-agent-suga', version: VERSION, chat: cfg.chatOn && s.enabled, agentName: s.agentName, settings: d.settingsFile.source, briefing: cfg.briefing, budget,
       localModel: { configured: !!cfg.ollamaUrl, model: s.llm.model, embeddingModel: s.llm.embeddingModel },
-      knowledge: { ...k, sources: Array.from(d.sync.status.values()).map((x) => ({ name: x.name, status: x.status, lastSync: x.lastSync, nextSync: x.nextSync, found: x.found, failed: x.failed })) } });
+      knowledge: { ...k, currentAcademicYear: s.retrieval.currentAcademicYear, pages: d.sync.pageCounts(), syncRunning: d.sync.isRunning,
+        sources: Array.from(d.sync.status.values()).map((x) => ({ name: x.name, status: x.status, mode: x.mode, lastSync: x.lastSync, nextSync: x.nextSync, found: x.found, failed: x.failed, duplicates: x.duplicates, limitReached: x.limitReached })) } });
   });
   mountChat(app, d); // v0.2.0: chat questions from the Dashboard and the Parent Portal (signed, server-to-server)
   app.use((_req, res) => { res.status(404).json({ ok: false }); });

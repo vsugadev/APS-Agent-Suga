@@ -1,14 +1,16 @@
-# Ask Suga - one round of DEPLOY + TEST (Phase 1, items 4-11).   Windows PowerShell 5 or PowerShell 7, after "az login".
+# Ask Suga - one round of DEPLOY + TEST (v0.4.0: website crawling, indexing and retrieval; Phase 1 checks kept).   Windows PowerShell 5 or PowerShell 7, after "az login".
 #
 #   powershell -ExecutionPolicy Bypass -File docs\ask-suga-round.ps1            # checks only
 #   powershell -ExecutionPolicy Bypass -File docs\ask-suga-round.ps1 -Deploy    # push the three apps first (asks before each push)
 #
 # What it checks (PASS / WARN / FAIL table at the end):
-#   versions running (Agent Suga 0.3.3 with settings from the repository, Dashboard 0.39.2, Parent Portal 0.25.2)
+#   versions running (Agent Suga 0.4.0 with settings from the repository, Dashboard 0.39.2, Parent Portal 0.25.2 - unchanged)
 #   Key Vault references resolved on all three apps; the Dashboard page carries the Ask Suga script
 #   website crawl (www.avvaiyarpadasalai.org, www.amchats.org) and the guides
 #   real questions through Agent Suga + Ollama: greeting, English answer, Tamil answer, student question -> verification,
 #   Google review invitation (parents yes, portal admins no), a priority update from a non-admin -> refused, a staff question
+#   v0.4.0: pages by crawl status, real APS questions (fee, class times of the CURRENT year, register again, Tamil), the Admin
+#   commands /crawl-report and /check-knowledge as info@avvaiyarpadasalai.org, and /debug refused for a non-admin
 #
 # Secrets are read from Key Vault into memory only to sign the test requests (exactly as the Dashboard / Portal do); they are never
 # printed or saved. Test questions use the addresses suga-selftest-HHmm@avvaiyarpadasalai.org / ...@example.com and count towards
@@ -47,7 +49,7 @@ function Push-Repo($dir, [string[]]$paths, $message) {
 if ($Deploy) {
   "1/3 Deploying (each push asks first)"
   Copy-Item (Join-Path $root "APS Agent Suga\docs\azure-deploy.yml.txt") (Join-Path $root "APS Agent Suga\.github\workflows\azure-deploy.yml") -Force
-  Push-Repo "APS Agent Suga" @(".") "Ask Suga v0.3.3: settings in config/agent-settings.json, 210 s window, portal staff + students, websites first"
+  Push-Repo "APS Agent Suga" @(".") "Fix Ask Suga website crawling and knowledge retrieval"
   Push-Repo "APS-Dashboard-Azure" @("src", "test", "docs", "public", "package.json", "package-lock.json", "aps_dashboard_Azure_prompt.txt") "v0.39.2: Ask Suga new look with animated avatar beside the chat bubble, students too, 210 s wait"
   Push-Repo "APS Parent Portal" @("src", "test", "docs", "public", "package.json", "package-lock.json", "CHANGELOG.md") "v0.25.2: Ask Suga new look with animated avatar, for admins/support/evaluators, 210 s wait"
   ""; "Waiting for GitHub Actions to deploy (checks every 30 s, up to 20 minutes)..."
@@ -56,7 +58,7 @@ if ($Deploy) {
     $s = Get-Json "$sugaUrl/healthz"; $d = Get-Json "$dashUrl/healthz"; $p = Get-Json "$portalUrl/health"
     $state = "Agent Suga " + $(if ($s) { $s.version } else { '-' }) + " | Dashboard " + $(if ($d) { $d.version } else { '-' }) + " | Portal " + $(if ($p) { $p.version } else { '-' })
     "    $(Get-Date -Format HH:mm:ss)  $state"
-    if ($s -and $d -and $p -and $s.version -eq '0.3.3' -and $d.version -eq '0.39.2' -and $p.version -eq '0.25.2') { break }
+    if ($s -and $d -and $p -and $s.version -eq '0.4.0' -and $d.version -eq '0.39.2' -and $p.version -eq '0.25.2') { break }
     Start-Sleep -Seconds 30
   } while ((Get-Date) -lt $deadline)
 }
@@ -64,7 +66,7 @@ if ($Deploy) {
 # ---------------------------------------------------------------- 2. what is running
 ""; "2/3 Checking what is running"
 $s = Get-Json "$sugaUrl/healthz"; $d = Get-Json "$dashUrl/healthz"; $p = Get-Json "$portalUrl/health"
-Add-Result 4 "Agent Suga version" $(if ($s -and $s.version -eq '0.3.3') { 'PASS' } else { 'FAIL' }) $(if ($s) { "running $($s.version)" } else { 'no answer from /healthz' })
+Add-Result 4 "Agent Suga version" $(if ($s -and $s.version -eq '0.4.0') { 'PASS' } else { 'FAIL' }) $(if ($s) { "running $($s.version)" } else { 'no answer from /healthz' })
 Add-Result 4 "Settings from the repository" $(if ($s -and $s.settings -eq 'repository') { 'PASS' } else { 'FAIL' }) $(if ($s) { "settings = $($s.settings), agent name = $($s.agentName)" } else { '' })
 Add-Result 4 "Local model configured" $(if ($s -and $s.localModel.configured) { 'PASS' } else { 'FAIL' }) $(if ($s) { "$($s.localModel.model) / $($s.localModel.embeddingModel)" } else { '' })
 Add-Result 5 "Dashboard version" $(if ($d -and $d.version -eq '0.39.2') { 'PASS' } else { 'FAIL' }) $(if ($d) { "running $($d.version)" } else { 'no answer' })
@@ -87,6 +89,11 @@ if ($s -and $s.knowledge) {
     $res = if ($src.status -eq 'ok' -and $src.found -gt 0) { 'PASS' } elseif ($src.status -eq 'never' -or $src.status -eq 'running') { 'WARN' } else { 'FAIL' }
     Add-Result 7 "Crawl: $($src.name)" $res "status $($src.status), pages $($src.found), failed $($src.failed), last $($src.lastSync)"
   }
+  if ($s.knowledge.pages) {
+    $pg = $s.knowledge.pages; $txt = ($pg.PSObject.Properties | ForEach-Object { "$($_.Name) $($_.Value)" }) -join ', '
+    Add-Result 7 "Pages by crawl status" $(if ($pg.INDEXED -gt 0) { 'PASS' } else { 'WARN' }) $txt
+  }
+  Add-Result 7 "Current academic year (settings)" $(if ($s.knowledge.currentAcademicYear) { 'PASS' } else { 'WARN' }) "$($s.knowledge.currentAcademicYear) - change config/agent-settings.json retrieval.currentAcademicYear each school year"
   Add-Result 7 "Knowledge indexed" $(if ($s.knowledge.chunks -gt 0 -and $s.knowledge.embedded -eq $s.knowledge.chunks) { 'PASS' } else { 'WARN' }) "$($s.knowledge.documents) documents, $($s.knowledge.embedded)/$($s.knowledge.chunks) pieces embedded"
 }
 
@@ -147,6 +154,34 @@ if (-not $portalSecret -or -not $dashSecret) {
   $sf = Ask-Suga $dashSecret @{ source = 'dashboard'; email = $staff; language = 'en'; question = 'How do I assign a Temp Teacher?' }
   Add-Result 6 "Staff question through the Dashboard secret ($($sf.secs) s)" $(if ($sf.ok -and ($sf.result.status -eq 'ANSWERED' -or $sf.result.status -eq 'NO_INFO')) { 'PASS' } else { 'FAIL' }) $(if ($sf.ok) { "$($sf.result.status): $(Short $sf.result.answer)" } else { $sf.error })
 }
+if ($portalSecret -and $dashSecret) {
+  # ---------------- v0.4.0 real APS questions (the answers must come from the current school-year page)
+  $real = @(
+    @{ q = 'What is the annual fee for the 2026-27 school year?'; want = '150'; lang = 'en' },
+    @{ q = 'What are the class timings?'; want = '6:30'; lang = 'en'; not = '9 ?AM' },
+    @{ q = 'How do I register my child again for next year?'; want = 'portal'; lang = 'en' },
+    @{ q = 'How many hours per week are the classes?'; want = '1\.5'; lang = 'en' },
+    @{ q = 'When is the opening ceremony?'; want = 'Nov|15'; lang = 'en' },
+    @{ q = [string]([char]0x0B95 + [char]0x0B9F + [char]0x0BCD + [char]0x0B9F + [char]0x0BA3 + [char]0x0BAE + [char]0x0BCD + ' ' + [char]0x0B8E + [char]0x0BB5 + [char]0x0BCD + [char]0x0BB5 + [char]0x0BB3 + [char]0x0BB5 + [char]0x0BC1 + '?'); want = '150'; lang = 'ta' }
+  )
+  foreach ($c in $real) {
+    $a = Ask-Suga $portalSecret @{ source = 'portal'; email = $parent; portalRole = 'PARENT'; language = $c.lang; question = $c.q }
+    $txt = if ($a.ok) { [string]$a.result.answer } else { '' }
+    $good = $a.ok -and $a.result.status -eq 'ANSWERED' -and $txt -match $c.want -and -not ($c.not -and $txt -match $c.not)
+    $res = if ($good) { 'PASS' } elseif ($a.ok -and $a.result.status -eq 'ANSWERED') { 'WARN' } else { 'FAIL' }
+    Add-Result 'v0.4' "Real question ($($a.secs) s): $(Short $c.q)" $res $(if ($a.ok) { "$($a.result.status): $(Short $txt)" } else { $a.error })
+  }
+  # ---------------- v0.4.0 Admin commands (role checked by Agent Suga with the Dashboard: info@ is an Admin there)
+  $rep = Ask-Suga $dashSecret @{ source = 'dashboard'; email = 'info@avvaiyarpadasalai.org'; question = '/crawl-report' }
+  Add-Result 'v0.4' "Admin /crawl-report" $(if ($rep.ok -and $rep.result.status -eq 'ADMIN' -and $rep.result.answer -match 'Pages:') { 'PASS' } else { 'FAIL' }) $(if ($rep.ok) { "$($rep.result.status) (full report printed below)" } else { $rep.error })
+  $chk = Ask-Suga $dashSecret @{ source = 'dashboard'; email = 'info@avvaiyarpadasalai.org'; question = '/check-knowledge' }
+  $chkLine = if ($chk.ok) { ([string]$chk.result.answer -split "`n")[0] } else { $chk.error }
+  Add-Result 'v0.4' "Admin /check-knowledge" $(if ($chk.ok -and $chkLine -match '(\d+) of (\d+) passed' -and $Matches[1] -eq $Matches[2]) { 'PASS' } elseif ($chk.ok -and $chk.result.status -eq 'ADMIN') { 'WARN' } else { 'FAIL' }) $chkLine
+  $no = Ask-Suga $dashSecret @{ source = 'dashboard'; email = $staff; dashRole = 'admin'; question = '/debug fee' }
+  Add-Result 'v0.4' "Admin command refused for a non-admin (even if the request says admin)" $(if ($no.ok -and $no.result.status -eq 'REFUSED') { 'PASS' } else { 'FAIL' }) $(if ($no.ok) { "$($no.result.status): $(Short $no.result.answer)" } else { $no.error })
+  if ($rep.ok) { ""; "---- /crawl-report"; [string]$rep.result.answer }
+  if ($chk.ok) { ""; "---- /check-knowledge"; [string]$chk.result.answer }
+}
 Remove-Variable portalSecret, dashSecret -ErrorAction SilentlyContinue
 
 ""; "================ RESULT ================"
@@ -160,3 +195,4 @@ $fails = @($results | Where-Object { $_.Result -eq 'FAIL' }).Count; $warns = @($
 "  [8]  Read the Tamil answer above - is the Tamil good and is the speed acceptable?"
 "  [9]  Dashboard as Admin: --Update--Prompt-Ask-Sugadev: <a real announcement>  -> 'Priority update saved', then ask about it"
 "  [10] Parent Portal as a parent: the Google review box appears after the 2nd answer, once"
+"  [v0.4] Dashboard as Admin, in Ask Suga: /help, /crawl-report, /debug What are the class timings?, /page ay.html, /recrawl full"

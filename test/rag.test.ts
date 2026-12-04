@@ -57,7 +57,7 @@ test('agent name and texts: default "Ask Suga", configurable, {name} filled in; 
   assert.equal(h.status, 'HELLO'); assert.equal(h.agentName, 'Ask Avvai');
   assert.deepEqual(t.llm.warmed, ['gemma3:4b', 'bge-m3'], 'opening the chat wakes the local model'); assert.match(h.answer, /Welcome to Ask Avvai/); assert.ok(!/Ask Suga/.test(h.answer));
   assert.deepEqual(h.choices!.map((c) => c.label), ['English', 'தமிழ்']);
-  assert.equal(normalizeSettings({ llm: { topK: 999, temperature: -1 } }).llm.topK, 5, 'out-of-range values fall back to defaults');
+  assert.equal(normalizeSettings({ llm: { topK: 999, temperature: -1 } }).llm.topK, 8, 'out-of-range values fall back to defaults');
 });
 
 test('language: asked first; the chosen language wins over the question\'s language (both ways)', async () => {

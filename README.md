@@ -5,8 +5,25 @@ stays in charge of anything that changes data or reaches a family.
 
 Report and plan: *Agent Suga — Agentic AI for Avvaiyar Padasalai* (Claude doc, 3 Dec 2026).
 
-**Status: v0.3.3 — "Ask Suga": local RAG + local open-source model (Phase 1 of `docs/DEVELOPMENT_PLAN.md`). Needs an Ollama
-server (`OLLAMA_BASE_URL`) before it can answer.**
+**Status: v0.4.0 — "Ask Suga": local RAG + local open-source model, with the website crawling, indexing and retrieval fix
+(`docs/KNOWLEDGE_PIPELINE.md`). Needs an Ollama server (`OLLAMA_BASE_URL`) before it can answer.**
+
+## New in v0.4.0 — website knowledge pipeline
+
+- **Discovery:** start URLs + robots.txt `Sitemap:` lines + `/sitemap.xml` / `/sitemap_index.xml` (nested) + links; one address per
+  page (`/` = `/index.html`, tracking parameters, `http`/`https`, trailing `/`); canonical / redirect / same-text duplicates kept once;
+  retries for transient errors; one record per address (`metadata/pages.json`).
+- **Extraction:** all text of the main content in reading order (also `div` / `span` layouts), tables with their header row,
+  registration / portal / form links with their address; menus, cookie banners, headers, footers and site-wide repeated lines removed;
+  JavaScript-only pages flagged.
+- **Chunks:** one section each, tables / lists / Q + A never cut, embedded with Website / Page / Section / URL.
+- **Search:** BM25 + embeddings, title / phrase boosts, **current academic year preferred** (`retrieval.currentAcademicYear`), past
+  years only when asked, query expansion (English and Tamil), up to 8 chunks, a relaxed second pass before "not found".
+- **Answers:** numbered sources, `[n]` citations, only real page titles + URLs (invented links removed), NO_INFO re-asked once when
+  the evidence is strong; "no-hits" and "no-info" logged separately.
+- **Admin commands** in the Dashboard chat (Admin / Super Admin only, role checked with the Dashboard): `/debug`, `/crawl-report`,
+  `/recrawl full|incremental|failed|changed`, `/page`, `/check-knowledge` (`config/knowledge-checks.json`), `/help`.
+- Questions such as "How do I register my child again?" are public (no student verification asked).
 
 ## What it does (v0.3.0)
 
@@ -48,7 +65,7 @@ to the defaults in `src/rag/settings.ts`; a file that is not valid JSON → defa
 ```
 npm install
 cp .env.example .env          # fill the secrets locally only — never commit .env
-npm test                      # 24 automated tests (no network, no model needed)
+npm test                      # 36 automated tests (no network, no model needed)
 npm run brief -- someone@avvaiyarpadasalai.org          # prints one briefing (real Dashboard + model, counts toward the cap)
 npm run brief -- someone@avvaiyarpadasalai.org --send   # also emails it (preview mode: to SUGA_PREVIEW_TO)
 npm run start:local           # http://localhost:8090/healthz + the daily schedule
@@ -65,6 +82,10 @@ npm run start:local           # http://localhost:8090/healthz + the daily schedu
 | `src/redact.ts` | the data rule: contact / address / payment fields dropped, phones / streets / links masked, size limits |
 | `src/facts.ts` | what each role's briefing reads |
 | `src/chat.ts` · `src/chatApi.ts` | v0.2.0 chat: tools per role, limits, cap, log · signed POST /api/chat (one secret per app) |
+| `src/rag/extract.ts` · `src/rag/crawler.ts` · `src/rag/sync.ts` | v0.4.0 URL normalising, page text, robots / sitemaps · crawler · background sync, page records, re-crawl modes |
+| `src/rag/chunker.ts` · `src/rag/indexer.ts` · `src/rag/text.ts` | section chunks · embeddings · search words, academic years, query expansion |
+| `src/rag/kstore.ts` · `src/rag/retrieve.ts` · `src/assist.ts` | hybrid search · retrieval passes · chat engine (context, citations, sources) |
+| `src/rag/admin.ts` · `config/knowledge-checks.json` | Admin commands · known APS questions for `/check-knowledge` |
 | `src/knowledge.ts` · `knowledge/` | help answers from the Dashboard Help Guide (staff) and the parent guide |
 | `src/briefing.ts` | daily briefing: prompt, delivery modes (off by default) |
 | `src/scheduler.ts` | once a day, one instance (lease), stops at the cap |

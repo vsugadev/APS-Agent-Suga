@@ -38,7 +38,13 @@ Goal: public questions answered from APS's own websites and guides by a local mo
 
 **Decision needed before going live:** where Ollama runs (see "Hosting the local model" below).
 
-## Phase 2 — Verified student information (Parent Portal v0.26.0, Agent Suga v0.4.0)
+## Phase 1b — Website knowledge pipeline fix (Agent Suga v0.4.0) — built 4 Dec 2026, 36 tests pass; deploy with docs/ask-suga-round.ps1 -Deploy
+
+Crawl diagnostics and per-page records, sitemaps / robots / canonical / duplicates / retries, extraction of div layouts and tables,
+section chunks with context, hybrid search with academic-year ranking and query expansion, second retrieval pass, cited real sources,
+Admin commands (`/debug`, `/crawl-report`, `/recrawl`, `/page`, `/check-knowledge`). Details: `docs/KNOWLEDGE_PIPELINE.md`.
+
+## Phase 2 — Verified student information (Parent Portal v0.26.0, Agent Suga v0.5.0)
 
 1. Student question → "Please give the student's APS email or APS ID" (verification panel in the chat).
 2. The Parent Portal looks the student up in its own records and checks that the signed-in parent is a registered parent of
@@ -57,7 +63,7 @@ Goal: public questions answered from APS's own websites and guides by a local mo
 8. Security tests: name only, ID without OTP, wrong / expired OTP, too many tries, expired session, another family's student,
    tampered request → all refused.
 
-## Phase 3 — More sources, Admin pages, documentation (Dashboard v0.40.0, Agent Suga v0.5.0)
+## Phase 3 — More sources, Admin pages, documentation (Dashboard v0.40.0, Agent Suga v0.6.0)
 
 1. Google Drive folders (the existing service account) synced on a schedule into the local store.
 2. Uploaded and local files: PDF, DOCX, TXT, MD, CSV, XLSX, HTML → parse, chunk, embed, index.

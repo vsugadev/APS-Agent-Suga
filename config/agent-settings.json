@@ -48,7 +48,7 @@
     "embeddingModel": "bge-m3",
     "temperature": 0.2,
     "maxTokens": 500,
-    "topK": 5,
+    "topK": 8,
     "similarityThreshold": 0.45,
     "chunkSize": 1200,
     "chunkOverlap": 150
@@ -61,7 +61,7 @@
       "url": "https://www.avvaiyarpadasalai.org/",
       "enabled": true,
       "syncHours": 6,
-      "maxDepth": 3,
+      "maxDepth": 4,
       "maxPages": 300,
       "allowPaths": [],
       "excludePaths": [
@@ -71,7 +71,14 @@
         "/checkout",
         "/my-account"
       ],
-      "audience": "all"
+      "audience": "all",
+      "startUrls": [
+        "https://www.avvaiyarpadasalai.org/ay.html",
+        "https://www.avvaiyarpadasalai.org/syllabus.html",
+        "https://www.avvaiyarpadasalai.org/calendar.html"
+      ],
+      "useSitemap": true,
+      "weight": 1
     },
     {
       "id": "amchats-site",
@@ -80,7 +87,7 @@
       "url": "https://www.amchats.org/",
       "enabled": true,
       "syncHours": 6,
-      "maxDepth": 3,
+      "maxDepth": 4,
       "maxPages": 300,
       "allowPaths": [],
       "excludePaths": [
@@ -90,7 +97,10 @@
         "/checkout",
         "/my-account"
       ],
-      "audience": "all"
+      "audience": "all",
+      "startUrls": [],
+      "useSitemap": true,
+      "weight": 0.85
     },
     {
       "id": "parent-guide",
@@ -132,5 +142,12 @@
       "en": "Write a Google review",
       "ta": "Google மதிப்பாய்வு எழுதுங்கள்"
     }
+  },
+  "retrieval": {
+    "currentAcademicYear": "2026-27",
+    "maxContextChars": 6000,
+    "maxPerPage": 3,
+    "queryExpansion": true,
+    "secondPass": true
   }
 }

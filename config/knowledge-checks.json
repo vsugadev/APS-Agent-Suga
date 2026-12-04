@@ -1,0 +1,21 @@
+{
+  "about": "Known APS questions for the Admin command /check-knowledge (Ask Suga v0.4.0). Each check runs retrieval only (no model answer): it passes when the results include a page whose address contains expectUrl and the words in expectText. Update the expected values when the website changes (for example a new school year).",
+  "checks": [
+    { "id": "fee", "question": "What is the annual fee for the 2026-27 school year?", "expectUrl": "ay.html", "expectText": ["$150"] },
+    { "id": "timings", "question": "What are the class timings?", "expectUrl": "ay.html", "expectText": ["6:30"] },
+    { "id": "hours", "question": "How many hours per week are the classes?", "expectUrl": "ay.html", "expectText": ["1.5"] },
+    { "id": "grades", "question": "Which grades can join APS?", "expectUrl": "ay.html", "expectText": ["grade"] },
+    { "id": "returning", "question": "How do I register my child again for next year?", "expectUrl": "ay.html", "expectText": ["portal"] },
+    { "id": "new-student", "question": "How can a new student enroll?", "expectUrl": "ay.html", "expectText": ["new"] },
+    { "id": "opening", "question": "When is the opening ceremony?", "expectUrl": "avvaiyarpadasalai.org", "expectText": ["opening"] },
+    { "id": "volunteer", "question": "How can I volunteer at APS?", "expectUrl": "volunteer", "expectText": ["volunteer"] },
+    { "id": "mission", "question": "What is the mission of Avvaiyar Padasalai?", "expectUrl": "mission", "expectText": ["mission"] },
+    { "id": "team", "question": "Who is on the APS team?", "expectUrl": "team" },
+    { "id": "syllabus", "question": "Where can I find the syllabus?", "expectUrl": "syllabus" },
+    { "id": "calendar", "question": "Where is the school calendar?", "expectUrl": "calendar" },
+    { "id": "live", "question": "How do I join the live classes?", "expectUrl": "live" },
+    { "id": "feedback", "question": "How can I give feedback?", "expectUrl": "feedback" },
+    { "id": "amchats", "question": "What does the American Charitable Tamil Society do?", "expectUrl": "amchats.org" },
+    { "id": "tamil-fee", "question": "கட்டணம் எவ்வளவு?", "expectUrl": "ay.html", "expectText": ["$150"] }
+  ]
+}

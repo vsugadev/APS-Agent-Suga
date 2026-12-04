@@ -77,6 +77,16 @@ App settings: `AGENT_SUGA_URL` = `https://aps-agent-suga-hdf7cxdtg7hyejay.eastus
 5. Settings: `config/agent-settings.json` in the repository (v0.3.2) — edit, commit, push. `/healthz` → `"settings":"repository"` confirms it
    is used. The deploy workflow must include the `config` folder (docs/azure-deploy.yml.txt → .github/workflows/azure-deploy.yml).
 
+## 3c. Ask Suga v0.4.0 — website knowledge pipeline (nothing new to set up)
+
+- No new app setting or secret. Deploy as usual (GitHub Actions); the `config` folder now also carries `knowledge-checks.json`.
+- After the deploy the first crawl starts within a minute and reads every page again in full (pages indexed by v0.3 are
+  re-indexed with the new extraction and chunks). It takes a few minutes; embeddings need Ollama (it wakes from zero first).
+- Each new school year: set `retrieval.currentAcademicYear` in `config/agent-settings.json` (e.g. `"2027-28"`), update the expected
+  values in `config/knowledge-checks.json`, push, then `/recrawl full` in the Dashboard chat as Admin.
+- Check: Dashboard as Admin → Ask Suga → `/crawl-report` (pages by status, failed pages, sitemaps), `/check-knowledge` (all PASS),
+  `/debug What are the class timings?` (ay.html first). Or run `docs/ask-suga-round.ps1`. Details: `docs/KNOWLEDGE_PIPELINE.md`.
+
 ## 4. Check (chat)
 
 - v0.3.0: open the chat → greeting + **English / தமிழ்** → ask "When does enrollment start?" → an answer with "Source: …".

@@ -12,7 +12,7 @@ import type * as sqlTypes from 'mssql';
 export interface UsageRow { month: string; job: string; model: string; inputTokens: number; outputTokens: number; usd: number; at: string }
 export interface OutputRow { job: string; person: string; role: string; day: string; subject: string; text: string; deliveredTo: string; status: 'SENT' | 'PREVIEW_SENT' | 'STORED' | 'FAILED'; error?: string; at: string }
 export interface RunRow { job: string; day: string; status: string; detail: string; at: string }
-export interface ChatRow { day: string; source: 'dashboard' | 'portal'; person: string; role: string; question: string; answer: string; tools: string; status: 'ANSWERED' | 'LIMIT' | 'BUDGET' | 'REFUSED' | 'ERROR'; at: string }
+export interface ChatRow { day: string; source: 'dashboard' | 'portal'; person: string; role: string; question: string; answer: string; tools: string; status: 'ANSWERED' | 'LIMIT' | 'BUDGET' | 'REFUSED' | 'ERROR' | 'ADMIN'; at: string }
 
 export interface SugaStore {
   ensure(): Promise<void>;
