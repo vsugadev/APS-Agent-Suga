@@ -59,8 +59,8 @@ export const DEFAULT_SETTINGS: AgentSettings = {
   },
   llm: { provider: 'ollama', model: 'gemma3:4b', embeddingModel: 'bge-m3', temperature: 0.2, maxTokens: 500, topK: 5, similarityThreshold: 0.45, chunkSize: 1200, chunkOverlap: 150 },
   sources: [
-    { id: 'aps-site', name: 'Avvaiyar Padasalai', type: 'website', url: 'https://avvaiyarpadasalai.org/', enabled: true, syncHours: 6, maxDepth: 3, maxPages: 300, allowPaths: [], excludePaths: ['/wp-admin', '/wp-login', '/cart', '/checkout', '/my-account'], audience: 'all' },
-    { id: 'amchats-site', name: 'American Charitable Tamil Society', type: 'website', url: 'https://amchats.org/', enabled: true, syncHours: 6, maxDepth: 3, maxPages: 300, allowPaths: [], excludePaths: ['/wp-admin', '/wp-login', '/cart', '/checkout', '/my-account'], audience: 'all' },
+    { id: 'aps-site', name: 'Avvaiyar Padasalai', type: 'website', url: 'https://www.avvaiyarpadasalai.org/', enabled: true, syncHours: 6, maxDepth: 3, maxPages: 300, allowPaths: [], excludePaths: ['/wp-admin', '/wp-login', '/cart', '/checkout', '/my-account'], audience: 'all' },
+    { id: 'amchats-site', name: 'American Charitable Tamil Society', type: 'website', url: 'https://www.amchats.org/', enabled: true, syncHours: 6, maxDepth: 3, maxPages: 300, allowPaths: [], excludePaths: ['/wp-admin', '/wp-login', '/cart', '/checkout', '/my-account'], audience: 'all' },
     { id: 'parent-guide', name: 'APS Parent Portal guide', type: 'local', url: 'parent-help.md', enabled: true, syncHours: 6, maxDepth: 0, maxPages: 1, allowPaths: [], excludePaths: [], audience: 'parent' },
     { id: 'staff-guide', name: 'APS Dashboard Help Guide', type: 'local', url: 'staff-help.md', enabled: true, syncHours: 6, maxDepth: 0, maxPages: 1, allowPaths: [], excludePaths: [], audience: 'staff' },
   ],

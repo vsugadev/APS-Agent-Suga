@@ -77,3 +77,19 @@ The App Service plan that runs the Dashboard is too small to run a language mode
 
 Agent Suga only needs `OLLAMA_BASE_URL` (plus an access key or private network for the chosen option). Model choice affects
 Tamil quality and speed; it is a setting, so it can be changed after testing.
+
+## Where we stopped (3 Dec 2026)
+
+Done:
+- Phase 1 built and tested (Agent Suga v0.3.0: 19 tests; Dashboard v0.39.0: 207; Parent Portal v0.25.0: 120), plus the Google review
+  invitation for parents (after the 2nd answer, once per chat).
+- Ollama in Azure created by `docs/ollama-azure.ps1`: `aps-ollama` (Container Apps, rg-aps-dashboard), address
+  `https://aps-ollama.wonderfulcliff-1c1f2304.eastus.azurecontainerapps.io`, only Agent Suga's 25 outbound IPs allowed,
+  models on file share `ollama-models` (storage account `apsollama134885`).
+
+Next session:
+1. Download the models into aps-ollama (`docs/OLLAMA_AZURE.md` step 3) — remember `--min-replicas 0` at the end.
+2. Agent Suga: `OLLAMA_BASE_URL` = the address above; push v0.3.0 (`git rm src/chat.ts test/chat.test.ts` first).
+3. Push Dashboard v0.39.0 and Parent Portal v0.25.0 (test site).
+4. Check `/healthz` (version 0.3.0, knowledge syncing) and ask a real question in English and Tamil; judge answer speed and Tamil quality.
+5. Then Phase 2 (student verification with APS email / ID + OTP).

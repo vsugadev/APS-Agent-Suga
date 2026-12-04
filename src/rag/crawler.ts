@@ -13,7 +13,9 @@ import type { SourceConfig } from './settings';
 export interface PrevPage { url: string; etag?: string; lastModified?: string; hash: string; links?: string[] }
 export interface PageResult { url: string; state: 'added' | 'changed' | 'unchanged' | 'failed'; title?: string; text?: string; hash?: string; etag?: string; lastModified?: string; links: string[]; error?: string }
 export interface CrawlResult { ok: boolean; pages: PageResult[]; removed: string[]; error?: string; durationMs: number }
-export type HttpGet = (url: string, headers: Record<string, string>) => Promise<{ status: number; headers: { get(n: string): string | null }; text(): Promise<string> }>;
+export type HttpGet = (url: string, headers: Record<string, string>) => Promise<{ status: number; url?: string; headers: { get(n: string): string | null }; text(): Promise<string> }>;
+/** v0.3.1: example.org and www.example.org are the same site (many sites redirect one to the other). */
+export const siteKey = (u: string) => { const x = new URL(u); return x.protocol + '//' + x.hostname.replace(/^www\./i, '').toLowerCase(); };
 
 export const USER_AGENT = 'APS-AskSuga-Crawler/0.3 (+https://avvaiyarpadasalai.org/)';
 const SKIP_EXT = /\.(jpe?g|png|gif|webp|svg|ico|pdf|docx?|xlsx?|pptx?|zip|mp3|mp4|mov|avi|css|js|json|xml|woff2?|ttf)$/i;
@@ -76,12 +78,12 @@ export async function crawlSite(src: SourceConfig, prev: Map<string, PrevPage>, 
   const now = opts.now || Date.now, started = now(), delay = opts.delayMs ?? 300;
   const start = normalizeUrl(src.url, src.url);
   if (!start) return { ok: false, pages: [], removed: [], error: 'bad start URL', durationMs: 0 };
-  const origin = new URL(start).origin;
+  const origin = new URL(start).origin, site = siteKey(start);
   let disallow: string[] = [];
-  try { const r = await get(origin + '/robots.txt', {}); if (r.status === 200) disallow = robotsRules(await r.text()); } catch { /* no robots.txt */ }
+  try { const r = await get(origin + '/robots.txt', {}); if (r.status === 200) disallow = robotsRules(await r.text()); } catch { /* no robots.txt */ } // (redirects followed)
   const allowed = (u: string) => {
     const p = new URL(u);
-    if (p.origin !== origin || SKIP_EXT.test(p.pathname)) return false;
+    if ((p.protocol !== 'https:' && p.protocol !== 'http:') || siteKey(u) !== site || SKIP_EXT.test(p.pathname)) return false;
     if (disallow.some((d) => p.pathname.startsWith(d))) return false;
     if (src.excludePaths.some((x) => p.pathname.startsWith(x))) return false;
     if (src.allowPaths.length && u !== start && !src.allowPaths.some((x) => p.pathname.startsWith(x))) return false;
@@ -101,7 +103,8 @@ export async function crawlSite(src: SourceConfig, prev: Map<string, PrevPage>, 
       else if (r.status !== 200) res = { url, state: 'failed', links: [], error: 'HTTP ' + r.status };
       else if (!/html/i.test(r.headers.get('content-type') || 'text/html')) res = { url, state: 'failed', links: [], error: 'not HTML' };
       else {
-        const page = extractPage(await r.text(), url), hash = sha(page.title + '\n' + page.text);
+        // links are read against the address the page really came from (after a redirect, e.g. to www.)
+        const page = extractPage(await r.text(), r.url && /^https?:\/\//.test(r.url) ? r.url : url), hash = sha(page.title + '\n' + page.text);
         res = { url, state: !old ? 'added' : old.hash === hash ? 'unchanged' : 'changed', title: page.title, text: page.text, hash,
           etag: r.headers.get('etag') || undefined, lastModified: r.headers.get('last-modified') || undefined, links: page.links };
       }

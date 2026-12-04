@@ -1,6 +1,6 @@
 {
   "name": "aps-agent-suga",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Ask Suga — the Avvaiyar Padasalai assistant: local RAG over APS websites and guides with a local open-source model (Ollama)",
   "type": "commonjs",

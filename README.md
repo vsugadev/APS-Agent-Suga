@@ -5,7 +5,7 @@ stays in charge of anything that changes data or reaches a family.
 
 Report and plan: *Agent Suga — Agentic AI for Avvaiyar Padasalai* (Claude doc, 3 Dec 2026).
 
-**Status: v0.3.0 — "Ask Suga": local RAG + local open-source model (Phase 1 of `docs/DEVELOPMENT_PLAN.md`). Needs an Ollama
+**Status: v0.3.1 — "Ask Suga": local RAG + local open-source model (Phase 1 of `docs/DEVELOPMENT_PLAN.md`). Needs an Ollama
 server (`OLLAMA_BASE_URL`) before it can answer.**
 
 ## What it does (v0.3.0)
@@ -14,6 +14,9 @@ server (`OLLAMA_BASE_URL`) before it can answer.**
 - **No Anthropic in any chat.** Answers come from the **local knowledge base** (avvaiyarpadasalai.org, amchats.org, the bundled
   guides, Admin priority updates) and a **local open-source model through Ollama** (`src/rag/llm.ts`). If the model is down,
   the configured fallback message is shown — there is no switch to a paid API. `ANTHROPIC_API_KEY` may be empty.
+- **Source order (v0.3.1):** 1) Admin priority updates and the APS websites **www.avvaiyarpadasalai.org** and **www.amchats.org**;
+  2) only when the websites have nothing on the question, the APS Dashboard / Parent Portal guides. The crawler treats `www.` and the bare
+  domain as one site, so redirects between them no longer cut the crawl short.
 - **Language:** each chat starts with English / தமிழ்; answers are always in the chosen language.
 - **Websites** are crawled in the background every 6 hours (`src/rag/crawler.ts`, `src/rag/sync.ts`): same site only, robots.txt,
   ETag / Last-Modified / content hash, only changed pages re-indexed, a failed crawl keeps the last good copy.
@@ -38,7 +41,7 @@ Settings (agent name, greetings, messages, model, sources): `<KNOWLEDGE_BASE_PAT
 ```
 npm install
 cp .env.example .env          # fill the secrets locally only — never commit .env
-npm test                      # 19 automated tests (no network, no model needed)
+npm test                      # 21 automated tests (no network, no model needed)
 npm run brief -- someone@avvaiyarpadasalai.org          # prints one briefing (real Dashboard + model, counts toward the cap)
 npm run brief -- someone@avvaiyarpadasalai.org --send   # also emails it (preview mode: to SUGA_PREVIEW_TO)
 npm run start:local           # http://localhost:8090/healthz + the daily schedule

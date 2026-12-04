@@ -83,12 +83,13 @@ export class KnowledgeStore {
   needsEmbedding(model: string): Chunk[] { const out: Chunk[] = []; for (const l of this.chunks.values()) for (const c of l) if (!c.vec || c.model !== model) out.push(c); return out; }
   counts() { let chunks = 0, embedded = 0; for (const l of this.chunks.values()) for (const c of l) { chunks++; if (c.vec) embedded++; } return { documents: this.docs.size, chunks, embedded }; }
 
-  search(query: string, qvec: Float32Array | null, model: string, opts: { topK: number; threshold: number; audience: 'staff' | 'parent' }): Hit[] {
+  search(query: string, qvec: Float32Array | null, model: string, opts: { topK: number; threshold: number; audience: 'staff' | 'parent'; kinds?: DocKind[] }): Hit[] {
     const q = Array.from(new Set(words(query)));
     const hits: Hit[] = [];
     for (const [docId, list] of this.chunks) {
       const doc = this.docs.get(docId); if (!doc) continue;
       if (doc.audience !== 'all' && doc.audience !== opts.audience) continue;
+      if (opts.kinds && !opts.kinds.includes(doc.kind)) continue;
       for (const c of list) {
         const cw = words(c.heading + ' ' + c.text);
         let kw = 0; if (q.length) { const set = new Set(cw); kw = q.filter((w) => set.has(w)).length / q.length; }

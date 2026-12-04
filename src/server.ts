@@ -6,7 +6,7 @@ import { startBriefingSchedule } from './scheduler';
 import { mountChat } from './chatApi';
 import { nyParts } from './time';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 
 export async function main(): Promise<void> {
   const cfg = loadConfig();

@@ -178,7 +178,10 @@ function site() {
   }));
 }
 /** The crawler only accepts https sources; the test site is plain http on localhost, so map https://aps.test → it. */
-const viaLocal = (base: string): HttpGet => (url, headers) => fetch(url.replace('https://aps.test', base), { headers, redirect: 'follow' }) as any;
+const viaLocal = (base: string): HttpGet => async (url, headers) => {
+  const r = await fetch(url.replace('https://aps.test', base), { headers, redirect: 'follow' });
+  return { status: r.status, url, headers: r.headers, text: () => r.text() }; // report the https://aps.test address the crawler asked for
+};
 
 test('page text: headings, lists and table rows kept; scripts, navigation and footers removed', () => {
   const p = extractPage('<html><head><title>T</title><style>.a{}</style></head><body><header>Top</header><nav>Nav</nav><main><h2>Fees</h2><p>Para</p><ul><li>One</li></ul><table><tr><td>A</td><td>B</td></tr></table></main><footer>Foot</footer><script>evil()</script></body></html>', 'https://aps.test/');
@@ -259,4 +262,41 @@ test('Google review invitation: parents get it with answers, in the chosen langu
   t.settingsFile.save({ review: { enabled: false } });
   assert.equal((await assist(t.d, { source: 'portal', email: 'p@gmail.com', language: 'en', question: 'What is the enrollment fee?' })).review, undefined);
   assert.equal(normalizeSettings({ review: { url: 'javascript:alert(1)' } }).review.url, 'https://g.page/r/CUwNOLbnb2InEAE/review', 'only https links');
+});
+
+test('v0.3.1 source order: the APS websites first; the Dashboard / Portal guides only when the websites have nothing', async () => {
+  const t = setup((_s, prompt) => (/Website fee page/.test(prompt) ? 'Website: the fee is $250.' : 'Guide: open My Household to pay.'));
+  t.indexer.store.put(doc('fee', 'Website fee page'), [{ id: 'fee#0', docId: 'fee', heading: 'Fees', text: 'The APS enrollment fee is $250 per student.' }]);
+  t.indexer.store.put({ id: 'parent-guide:parent-help.md', sourceId: 'parent-guide', kind: 'local', url: 'parent-help.md', title: 'APS Parent Portal guide', hash: 'g', audience: 'parent', updatedAt: '2026-11-01T00:00:00Z' },
+    [{ id: 'g#0', docId: 'parent-guide:parent-help.md', heading: 'Payment', text: 'To pay the enrollment fee, open My Household and choose Pay. Enrollment fee payment in the portal.' },
+     { id: 'g#1', docId: 'parent-guide:parent-help.md', heading: 'Reset password', text: 'To reset your Parent Portal password use Forgot password on the sign-in page.' }]);
+  await t.indexer.embedPending();
+  const a = await assist(t.d, { source: 'portal', email: 'p@gmail.com', language: 'en', question: 'What is the enrollment fee?' });
+  assert.match(a.answer, /Website: the fee is \$250/); const p1 = t.llm.prompts.at(-1)!.prompt;
+  assert.ok(/Website fee page/.test(p1) && !/APS Parent Portal guide/.test(p1), 'the guide is not used when the website answers');
+  const b = await assist(t.d, { source: 'portal', email: 'p@gmail.com', language: 'en', question: 'How do I reset my Parent Portal password?' });
+  assert.match(b.answer, /Guide:/); assert.match(t.llm.prompts.at(-1)!.prompt, /Reset password/, 'nothing on the websites → the guide');
+});
+
+test('v0.3.1 crawler: www. and the bare domain are one site (redirects followed, absolute www links kept)', async () => {
+  const { siteKey } = await import('../src/rag/crawler');
+  assert.equal(siteKey('https://www.amchats.org/x'), siteKey('https://amchats.org/'));
+  assert.notEqual(siteKey('https://other.org/'), siteKey('https://amchats.org/'));
+  const pages: Record<string, string> = {
+    'https://www.site.test/': '<html><head><title>Home</title></head><body><main><p>Welcome to the school.</p><a href="https://site.test/about">About</a> <a href="https://www.site.test/fees">Fees</a> <a href="https://evil.test/">x</a></main></body></html>',
+    'https://www.site.test/about': '<html><head><title>About</title></head><body><main><p>About the school.</p></main></body></html>',
+    'https://www.site.test/fees': '<html><head><title>Fees</title></head><body><main><p>Fees are $250.</p></main></body></html>',
+  };
+  const get: HttpGet = async (url) => {
+    const real = url.replace('https://site.test', 'https://www.site.test'); // the bare domain redirects to www.
+    const body = pages[real];
+    return { status: body ? 200 : 404, url: real, headers: { get: (n: string) => (n === 'content-type' ? 'text/html' : null) }, text: async () => body || '' };
+  };
+  const src: SourceConfig = { ...DEFAULT_SETTINGS.sources[0], url: 'https://site.test/', maxDepth: 2, maxPages: 20 };
+  const r = await crawlSite(src, new Map(), get, { delayMs: 0 });
+  assert.equal(r.ok, true, r.error);
+  const ok = r.pages.filter((p) => p.state === 'added').map((p) => p.title).sort();
+  assert.deepEqual(ok, ['About', 'Fees', 'Home'], JSON.stringify(r.pages.map((p) => [p.url, p.state, p.error])));
+  assert.ok(!r.pages.some((p) => p.url.includes('evil.test')));
+  assert.equal(DEFAULT_SETTINGS.sources[0].url, 'https://www.avvaiyarpadasalai.org/'); assert.equal(DEFAULT_SETTINGS.sources[1].url, 'https://www.amchats.org/');
 });
