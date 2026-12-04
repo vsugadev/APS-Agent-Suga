@@ -26,6 +26,8 @@ export interface AssistDeps {
 export interface AssistInput {
   source: 'dashboard' | 'portal'; email: string; firstName?: string; language?: string; question?: string; hello?: boolean;
   history?: { role: string; text: string }[];
+  /** v0.3.2: the Parent Portal role of the asker (PARENT, PORTAL_ADMIN, PORTAL_SUPPORT, EVALUATOR) - only parents get the review invitation. */
+  portalRole?: string;
 }
 export interface AssistResult {
   answer: string; remaining: number; status: 'HELLO' | 'CHOOSE_LANGUAGE' | 'LANGUAGE_SET' | 'ANSWERED' | 'NO_INFO' | 'VERIFY_STUDENT' | 'UPDATE_SAVED' | 'REFUSED' | 'LIMIT' | 'OFF' | 'UNAVAILABLE';
@@ -118,7 +120,7 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
   let hits = d.knowledge.search(question, qvec, s.llm.embeddingModel, { ...searchOpts, kinds: ['priority', 'website'] });
   if (!hits.length) hits = d.knowledge.search(question, qvec, s.llm.embeddingModel, { ...searchOpts, kinds: ['local'] });
   const remainingAfter = Math.max(0, limit - used - 1);
-  const review = reviewFor(s, audience, lang);
+  const review = input.portalRole && input.portalRole !== 'PARENT' ? undefined : reviewFor(s, audience, lang);
   if (!hits.length) { await log('ANSWERED', category + ';no-hits'); return { ...base, answer: text(s, s.noInfo, lang), remaining: remainingAfter, status: 'NO_INFO', language: lang, category, review }; }
   let out: string;
   try {

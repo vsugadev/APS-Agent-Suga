@@ -42,7 +42,8 @@ export async function handleChat(d: AssistDeps, nonces: Nonces, body: any, now: 
   const email = String(p.email || '').toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('BAD_REQUEST', 400, 'e-mail');
   if (p.source === 'dashboard' && !d.cfg.allowedDomains.includes(email.split('@')[1])) return fail('BAD_REQUEST', 400, 'staff e-mail outside APS domains');
-  const input: AssistInput = { source: p.source, email, firstName: p.firstName, language: p.language, question: p.question, history: p.history, hello: p.hello === true };
+  const input: AssistInput = { source: p.source, email, firstName: p.firstName, language: p.language, question: p.question, history: p.history, hello: p.hello === true,
+    portalRole: p.source === 'portal' && typeof p.portalRole === 'string' ? p.portalRole.slice(0, 30) : undefined };
   const r = await assist(d, input);
   return { status: 200, body: { ok: true, result: r } };
 }

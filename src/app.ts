@@ -9,7 +9,7 @@ import { Budget } from './budget';
 import type { BriefingDeps } from './briefing';
 import type { AssistDeps } from './assist';
 import { OllamaLlm } from './rag/llm';
-import { SettingsFile } from './rag/settings';
+import { SettingsFile, REPO_SETTINGS } from './rag/settings';
 import { KnowledgeStore } from './rag/kstore';
 import { Indexer } from './rag/indexer';
 import { PriorityUpdates } from './rag/priority';
@@ -21,7 +21,7 @@ export type AppDeps = BriefingDeps & AssistDeps & { settingsFile: SettingsFile; 
 export function buildDeps(cfg: SugaConfig, log: (m: string) => void = console.log): AppDeps {
   const store: SugaStore = cfg.sqlServer && cfg.sqlDatabase ? new MssqlStore(cfg.sqlServer, cfg.sqlDatabase) : new MemoryStore();
   const kb = cfg.knowledgeBasePath;
-  const settingsFile = new SettingsFile(path.join(kb, 'metadata', 'agent-settings.json'));
+  const settingsFile = new SettingsFile(path.join(kb, 'metadata', 'agent-settings.json'), REPO_SETTINGS); // v0.3.2: repository first
   const settings = () => settingsFile.get();
   const llm = new OllamaLlm(cfg.ollamaUrl, cfg.ollamaKey);
   const knowledge = new KnowledgeStore(kb);

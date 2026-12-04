@@ -6,12 +6,15 @@ import { startBriefingSchedule } from './scheduler';
 import { mountChat } from './chatApi';
 import { nyParts } from './time';
 
-export const VERSION = '0.3.1';
+export const VERSION = '0.3.2';
 
 export async function main(): Promise<void> {
   const cfg = loadConfig();
   for (const w of configWarnings(cfg)) console.warn('[Config] ' + w);
   const d = buildDeps(cfg);
+  // v0.3.2: which settings file is used (config/agent-settings.json from GitHub, normally)
+  console.log('[Settings] ' + (d.settingsFile.source === 'repository' ? 'config/agent-settings.json (from the repository)' : d.settingsFile.source === 'disk' ? 'agent-settings.json on the App Service disk (add config/agent-settings.json to the repository to manage it in Git)' : 'built-in defaults') + ' - agent name "' + d.settings().agentName + '".');
+  if (d.settingsFile.problem) console.warn('[Settings] ' + d.settingsFile.problem);
   try { await d.store.ensure(); } catch (e) { console.error('[Store] Azure SQL not ready: ' + String((e as Error).message).slice(0, 120) + ' — briefings wait until it is.'); }
   const app = express();
   app.disable('x-powered-by');
@@ -19,7 +22,7 @@ export async function main(): Promise<void> {
     let budget = null; try { budget = await d.budget.status(); } catch { budget = null; }
     res.setHeader('Cache-Control', 'no-store');
     const k = d.knowledge.counts(), s = d.settings();
-    res.json({ ok: true, app: 'aps-agent-suga', version: VERSION, chat: cfg.chatOn && s.enabled, agentName: s.agentName, briefing: cfg.briefing, budget,
+    res.json({ ok: true, app: 'aps-agent-suga', version: VERSION, chat: cfg.chatOn && s.enabled, agentName: s.agentName, settings: d.settingsFile.source, briefing: cfg.briefing, budget,
       localModel: { configured: !!cfg.ollamaUrl, model: s.llm.model, embeddingModel: s.llm.embeddingModel },
       knowledge: { ...k, sources: Array.from(d.sync.status.values()).map((x) => ({ name: x.name, status: x.status, lastSync: x.lastSync, nextSync: x.nextSync, found: x.found, failed: x.failed })) } });
   });

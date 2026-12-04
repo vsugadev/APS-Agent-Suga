@@ -300,3 +300,29 @@ test('v0.3.1 crawler: www. and the bare domain are one site (redirects followed,
   assert.ok(!r.pages.some((p) => p.url.includes('evil.test')));
   assert.equal(DEFAULT_SETTINGS.sources[0].url, 'https://www.avvaiyarpadasalai.org/'); assert.equal(DEFAULT_SETTINGS.sources[1].url, 'https://www.amchats.org/');
 });
+
+test('v0.3.2 settings: config/agent-settings.json from the repository wins; the old disk file only without it; bad JSON → defaults + a warning', () => {
+  const dir = tmp(), repo = path.join(dir, 'repo.json'), disk = path.join(dir, 'disk.json');
+  fs.writeFileSync(disk, JSON.stringify({ agentName: 'Ask Disk' }));
+  let f = new SettingsFile(disk, repo);
+  assert.equal(f.get().agentName, 'Ask Disk'); assert.equal(f.source, 'disk');
+  fs.writeFileSync(repo, JSON.stringify({ agentName: 'Ask APS' }));
+  f = new SettingsFile(disk, repo);
+  assert.equal(f.get().agentName, 'Ask APS'); assert.equal(f.source, 'repository');
+  fs.writeFileSync(repo, '{ not json');
+  f = new SettingsFile(disk, repo);
+  assert.equal(f.get().agentName, 'Ask Suga'); assert.equal(f.source, 'defaults'); assert.match(f.problem, /not valid JSON/);
+  // the file shipped in the repository is valid and complete
+  const shipped = new SettingsFile(null, path.join(__dirname, '..', '..', 'config', 'agent-settings.json'));
+  assert.equal(shipped.source, 'repository'); assert.equal(shipped.problem, '');
+  assert.deepEqual(shipped.get(), normalizeSettings({}), 'the shipped file holds today\'s values');
+});
+
+test('v0.3.2 Portal staff: admins and support may ask (public knowledge); only parents get the Google review invitation', async () => {
+  const t = setup(() => 'The fee is $250.');
+  t.indexer.store.put(doc('fee', 'Fees'), [{ id: 'fee#0', docId: 'fee', heading: 'Fees', text: 'The APS enrollment fee is $250.' }]); await t.indexer.embedPending();
+  const admin = await assist(t.d, { source: 'portal', email: 'info@avvaiyarpadasalai.org', portalRole: 'PORTAL_ADMIN', language: 'en', question: 'What is the enrollment fee?' });
+  assert.equal(admin.status, 'ANSWERED'); assert.equal(admin.review, undefined, 'no review invitation for Portal staff');
+  const parent = await assist(t.d, { source: 'portal', email: 'p@gmail.com', portalRole: 'PARENT', language: 'en', question: 'What is the enrollment fee?' });
+  assert.ok(parent.review, 'parents still get it');
+});

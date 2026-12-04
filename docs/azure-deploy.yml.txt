@@ -31,7 +31,7 @@ jobs:
       - run: npm test
       - run: npm prune --omit=dev
       - name: Package (compiled code, production modules only)
-        run: zip -qr app.zip dist/src knowledge node_modules package.json
+        run: zip -qr app.zip dist/src knowledge config node_modules package.json
       - uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}

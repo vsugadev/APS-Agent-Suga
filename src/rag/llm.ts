@@ -39,7 +39,7 @@ export class OllamaLlm implements LocalLlm {
   }
   async embed(model: string, texts: string[]): Promise<number[][]> {
     if (!texts.length) return [];
-    const j = await this.post('/api/embed', { model, input: texts }, 120_000);
+    const j = await this.post('/api/embed', { model, input: texts }, 100_000); // v0.3.2: embed 100 s + answer 120 s < the 210 s the Dashboard / Portal wait
     if (!j || !Array.isArray(j.embeddings) || j.embeddings.length !== texts.length) throw new Error('Ollama embed: unexpected answer');
     return j.embeddings;
   }

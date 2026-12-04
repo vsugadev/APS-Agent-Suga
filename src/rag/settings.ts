@@ -112,12 +112,25 @@ export function normalizeSettings(raw: any): AgentSettings {
 /** {name} → the configured agent name. */
 export const text = (s: AgentSettings, b: Bi, lang: Lang) => b[lang].split('{name}').join(s.agentName);
 
+/** v0.3.2: config/agent-settings.json in the repository (deployed with the code through GitHub) is THE settings file. */
+export const REPO_SETTINGS = path.join(__dirname, '..', '..', '..', 'config', 'agent-settings.json');
+
 export class SettingsFile {
   private cur: AgentSettings;
-  constructor(private file: string | null) { this.cur = this.read(); }
+  /** Where the settings came from: 'repository', 'disk' (older setups), or 'defaults' (no file / unreadable file). */
+  source: 'repository' | 'disk' | 'defaults' = 'defaults';
+  problem = '';
+  /** @param file the old place on the App Service disk; used only when the repository file is missing. */
+  constructor(private file: string | null, private repoFile: string | null = null) { this.cur = this.read(); }
   private read(): AgentSettings {
-    if (!this.file) return normalizeSettings({});
-    try { return normalizeSettings(JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch { return normalizeSettings({}); }
+    this.problem = '';
+    for (const [f, src] of [[this.repoFile, 'repository'], [this.file, 'disk']] as const) {
+      if (!f || !fs.existsSync(f)) continue;
+      try { const s = normalizeSettings(JSON.parse(fs.readFileSync(f, 'utf8'))); this.source = src; return s; }
+      catch (e) { this.problem = path.basename(f) + ' (' + src + ') is not valid JSON - defaults used: ' + String((e as Error).message).slice(0, 80); this.source = 'defaults'; return normalizeSettings({}); }
+    }
+    this.source = 'defaults';
+    return normalizeSettings({});
   }
   get(): AgentSettings { return this.cur; }
   reload(): AgentSettings { this.cur = this.read(); return this.cur; }

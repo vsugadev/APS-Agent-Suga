@@ -74,8 +74,8 @@ App settings: `AGENT_SUGA_URL` = `https://aps-agent-suga-hdf7cxdtg7hyejay.eastus
 3. Knowledge base: nothing to do — `/home/data/suga-knowledge` is created on first start (App Service `/home` survives restarts and
    deploys). The first crawl starts one minute after start; `/healthz` → `knowledge.sources` shows each site's last / next sync.
 4. `ANTHROPIC_API_KEY` is no longer needed for the chat (only for the daily briefing, which is off).
-5. Optional settings file `<KNOWLEDGE_BASE_PATH>/metadata/agent-settings.json` (agent name, greetings, model, sources); without it
-   the defaults in `src/rag/settings.ts` apply. The Admin → AI Agent page that edits it comes in Phase 3.
+5. Settings: `config/agent-settings.json` in the repository (v0.3.2) — edit, commit, push. `/healthz` → `"settings":"repository"` confirms it
+   is used. The deploy workflow must include the `config` folder (docs/azure-deploy.yml.txt → .github/workflows/azure-deploy.yml).
 
 ## 4. Check (chat)
 

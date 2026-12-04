@@ -5,7 +5,7 @@ stays in charge of anything that changes data or reaches a family.
 
 Report and plan: *Agent Suga — Agentic AI for Avvaiyar Padasalai* (Claude doc, 3 Dec 2026).
 
-**Status: v0.3.1 — "Ask Suga": local RAG + local open-source model (Phase 1 of `docs/DEVELOPMENT_PLAN.md`). Needs an Ollama
+**Status: v0.3.2 — "Ask Suga": local RAG + local open-source model (Phase 1 of `docs/DEVELOPMENT_PLAN.md`). Needs an Ollama
 server (`OLLAMA_BASE_URL`) before it can answer.**
 
 ## What it does (v0.3.0)
@@ -29,19 +29,23 @@ server (`OLLAMA_BASE_URL`) before it can answer.**
 - **Google review invitation:** parents see "Avvaiyar Padasalai America would love your feedback. Post a review to our profile." with
   a link to https://g.page/r/CUwNOLbnb2InEAE/review once per chat, after their 2nd answer (setting `review`: text, link, timing,
   `audience` parent | all — staff are not asked by default).
+- **Waiting:** the Dashboard and the Portal wait up to 210 s (v0.3.2 / v0.39.1 / v0.25.1) — the first answer after a quiet spell waits
+  for the local model to wake up. Portal admins, support and evaluators can use the chat too (no review invitation for them).
 - **Limits:** 10 answered questions a day per staff member, 5 per parent. The chat log keeps no question or answer text — only
   time, person, kind of question, outcome and response time.
 - **Daily briefing** (v0.1.0, Anthropic) is still here, **off** by default (`SUGA_BRIEFING=off`).
 
-Settings (agent name, greetings, messages, model, sources): `<KNOWLEDGE_BASE_PATH>/metadata/agent-settings.json`; defaults in
-`src/rag/settings.ts`. Health: `/healthz` shows the agent name, model, knowledge counts and each source's last / next sync.
+Settings (agent name, greetings, messages, review invitation, model, sources): **`config/agent-settings.json` in this repository**
+(v0.3.2) — edit, commit and push; GitHub Actions deploys it with the code. The old file on the App Service disk
+(`<KNOWLEDGE_BASE_PATH>/metadata/agent-settings.json`) is used only when the repository file is missing. Values out of range fall back
+to the defaults in `src/rag/settings.ts`; a file that is not valid JSON → defaults + a `[Settings]` warning in the log. Health: `/healthz` shows the agent name, model, knowledge counts and each source's last / next sync.
 
 ## Run locally
 
 ```
 npm install
 cp .env.example .env          # fill the secrets locally only — never commit .env
-npm test                      # 21 automated tests (no network, no model needed)
+npm test                      # 23 automated tests (no network, no model needed)
 npm run brief -- someone@avvaiyarpadasalai.org          # prints one briefing (real Dashboard + model, counts toward the cap)
 npm run brief -- someone@avvaiyarpadasalai.org --send   # also emails it (preview mode: to SUGA_PREVIEW_TO)
 npm run start:local           # http://localhost:8090/healthz + the daily schedule
