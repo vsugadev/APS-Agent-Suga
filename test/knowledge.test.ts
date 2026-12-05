@@ -90,7 +90,7 @@ const viaLocal = (base: string): HttpGet => async (url, headers) => {
 };
 
 function setup(reply: (sys: string, prompt: string) => string, dir: string | null = null) {
-  const cfg = loadConfig({ SUGA_CHAT_LIMIT_STAFF: '50', SUGA_CHAT_LIMIT_PARENT: '50', AGENT_SUGA_SECRET: 'd1'.repeat(32), AGENT_SUGA_PORTAL_SECRET: 'p1'.repeat(32), KNOWLEDGE_BASE_PATH: dir || '/nonexistent' } as any);
+  const cfg = loadConfig({ SUGA_CHAT_LIMIT_STAFF: '50', SUGA_CHAT_LIMIT_PARENT: '50', AGENT_SUGA_SECRET: 'd1'.repeat(32), AGENT_SUGA_PORTAL_SECRET: 'p1'.repeat(32), KNOWLEDGE_BASE_PATH: dir || '/nonexistent', ASK_SUGA_GOOGLE_REVIEW_ENABLED: 'false' } as any);
   const settingsFile = new SettingsFile(dir ? path.join(dir, 'metadata', 'agent-settings.json') : null);
   const src: SourceConfig = { ...DEFAULT_SETTINGS.sources[0], id: 'aps-site', name: 'Avvaiyar Padasalai', url: 'https://aps.test/', startUrls: ['https://aps.test/ay.html', 'https://other.example/x'], maxDepth: 3, maxPages: 60 };
   const settings = () => ({ ...settingsFile.get(), sources: [src, ...settingsFile.get().sources.filter((x) => x.type === 'local')] });

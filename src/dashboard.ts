@@ -7,11 +7,14 @@
  */
 import crypto from 'crypto';
 
-export type StaffRole = 'superadmin' | 'admin' | 'headmaster' | 'teacher' | 'none';
+export type StaffRole = 'superadmin' | 'admin' | 'headmaster' | 'teacher' | 'vcfo_amchsts_bod' | 'none';
+/** v0.5.0 (Dashboard v0.45.0): the role + Head Master / Vice Principal label + scope ('all' | 'assigned'). */
+export interface StaffIdentity { role: StaffRole; label: string; scope: string }
 export type CallResult = { value: unknown } | { error: string };
 
 export interface DashboardPort {
   whoami(email: string): Promise<StaffRole>;
+  identity?(email: string): Promise<StaffIdentity>;
   call(email: string, fn: string, args?: unknown[]): Promise<CallResult>;
   /** v0.2.0 (Dashboard v0.38.0): a STUDENT's own view of one read screen — only for a child the Parent Portal said belongs
    *  to the signed-in parent. The Dashboard checks the e-mail is a student and the screen is on its child list. */
@@ -43,7 +46,12 @@ export class SignedDashboard implements DashboardPort {
   async whoami(email: string): Promise<StaffRole> {
     const r = await this.post({ action: 'whoami', email });
     const role = String(r && r.role || 'none');
-    return (['superadmin', 'admin', 'headmaster', 'teacher'].includes(role) ? role : 'none') as StaffRole;
+    return (['superadmin', 'admin', 'headmaster', 'teacher', 'vcfo_amchsts_bod'].includes(role) ? role : 'none') as StaffRole;
+  }
+  async identity(email: string): Promise<StaffIdentity> {
+    const r = await this.post({ action: 'whoami', email });
+    const role = String(r && r.role || 'none');
+    return { role: (['superadmin', 'admin', 'headmaster', 'teacher', 'vcfo_amchsts_bod'].includes(role) ? role : 'none') as StaffRole, label: String(r && r.label || '').slice(0, 40), scope: r && r.scope === 'assigned' ? 'assigned' : 'all' };
   }
   async childCall(studentEmail: string, fn: string, args: unknown[] = []): Promise<CallResult> {
     try {
@@ -64,6 +72,8 @@ export class FixtureDashboard implements DashboardPort {
   calls: { email: string; fn: string; args: unknown[] }[] = [];
   constructor(private roles: Record<string, StaffRole>, private answers: Record<string, unknown | ((email: string) => unknown)>) {}
   async whoami(email: string): Promise<StaffRole> { return this.roles[email] || 'none'; }
+  labels: Record<string, { label: string; scope: string }> = {};
+  async identity(email: string): Promise<StaffIdentity> { const l = this.labels[email] || { label: '', scope: 'all' }; return { role: this.roles[email] || 'none', label: l.label, scope: l.scope }; }
   async childCall(studentEmail: string, fn: string, args: unknown[] = []): Promise<CallResult> { return this.call('child:' + studentEmail, fn, args); }
   async call(email: string, fn: string, args: unknown[] = []): Promise<CallResult> {
     this.calls.push({ email, fn, args });

@@ -15,7 +15,7 @@ import type { SugaStore, OutputRow } from './store';
 import { Budget } from './budget';
 import { gatherFacts, type Facts } from './facts';
 
-export const ROLE_LABEL: Record<Exclude<StaffRole, 'none'>, string> = { superadmin: 'Super Admin', admin: 'Admin', headmaster: 'Head Master / VP', teacher: 'Teacher' };
+export const ROLE_LABEL: Record<Exclude<StaffRole, 'none'>, string> = { superadmin: 'Super Admin', admin: 'Admin', headmaster: 'Head Master / VP', teacher: 'Teacher', vcfo_amchsts_bod: 'BOD' };
 
 export function briefingSystemPrompt(role: Exclude<StaffRole, 'none'>): string {
   const focus = role === 'teacher'

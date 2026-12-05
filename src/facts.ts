@@ -9,7 +9,7 @@ import { nyParts, longDate } from './time';
 
 export const SOURCE_MAX_CHARS = 3500;
 /** Extra Dashboard screens per role (classes, live flags, tickets and leave are read for everyone). */
-export const ROLE_SOURCES: Record<Exclude<StaffRole, 'none'>, { fn: string; args?: unknown[]; label: string }[]> = {
+export const ROLE_SOURCES: Partial<Record<Exclude<StaffRole, 'none'>, { fn: string; args?: unknown[]; label: string }[]>> = {
   superadmin: [
     { fn: 'getLastSyncInfo', label: 'Last Google Classroom sync' }, { fn: 'getLastSyncError', label: 'Last sync error' },
     { fn: 'getAttendanceLastSyncInfo', label: 'Last attendance sync' }, { fn: 'getSchoolLeaveAdminData', label: 'School Leave (admin)' },

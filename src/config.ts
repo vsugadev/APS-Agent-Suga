@@ -53,6 +53,9 @@ export interface SugaConfig {
   ollamaUrl: string;
   ollamaKey: string;
   knowledgeBasePath: string;
+  /** v0.5.0 */ reviewGate: { enabled: boolean; url: string; version: string };
+  otpEnabled: boolean;
+  privilegedRoles: string[];
 }
 
 /** Default prices (USD per million tokens, [input, output]) as known when this was written — confirm on the Anthropic
@@ -105,6 +108,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SugaConfig {
     ollamaUrl: String(env.OLLAMA_BASE_URL || '').trim().replace(/\/+$/, ''),
     ollamaKey: String(env.OLLAMA_API_KEY || '').trim(),
     knowledgeBasePath: String(env.KNOWLEDGE_BASE_PATH || '').trim() || (env.WEBSITE_SITE_NAME ? '/home/data/suga-knowledge' : path.join(process.cwd(), 'data', 'knowledge')),
+    // v0.5.0: the Google review step (every user) and the e-mail code for operational questions
+    reviewGate: { enabled: String(env.ASK_SUGA_GOOGLE_REVIEW_ENABLED || 'true').trim().toLowerCase() !== 'false',
+      url: /^https:\/\/[^\s"'<>]+$/.test(String(env.GOOGLE_REVIEW_URL || '').trim()) ? String(env.GOOGLE_REVIEW_URL).trim() : 'https://g.page/r/CUwNOLbnb2InEAE/review',
+      version: String(env.GOOGLE_REVIEW_GATE_VERSION || '2026-12').trim().slice(0, 40) || '2026-12' },
+    otpEnabled: String(env.ASK_SUGA_OTP_ENABLED || 'true').trim().toLowerCase() !== 'false',
+    privilegedRoles: list(env.ASK_SUGA_PRIVILEGED_ROLES || 'SUPER_ADMIN,ADMIN,BOD,HM,VP').map((r) => r.toUpperCase()).filter((r) => ['SUPER_ADMIN', 'ADMIN', 'BOD', 'HM', 'VP'].includes(r)),
   };
 }
 

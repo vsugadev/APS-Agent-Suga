@@ -6,12 +6,16 @@
  *   suga.run     one row per job run — counts and problems, never the data
  *   suga.chat    v0.2.0: one row per chat answer — who, which app, the question, the answer, the tools used, tokens; kept 30 days
  *                (for checking answers in the pilot), then removed. Also counts each person's questions per day (daily limit).
+ *   suga.kv      v0.5.0: small server-side state by key — Google review status, e-mail code (hash only), verified role sessions
+ *   suga.audit   v0.5.0: one row per privileged Ask Suga request — who, role, question category, data sources, scope, outcome
+ *                (never the code, never student data)
  */
 import type * as sqlTypes from 'mssql';
 
 export interface UsageRow { month: string; job: string; model: string; inputTokens: number; outputTokens: number; usd: number; at: string }
 export interface OutputRow { job: string; person: string; role: string; day: string; subject: string; text: string; deliveredTo: string; status: 'SENT' | 'PREVIEW_SENT' | 'STORED' | 'FAILED'; error?: string; at: string }
 export interface RunRow { job: string; day: string; status: string; detail: string; at: string }
+export interface AuditRow { at: string; email: string; role: string; category: string; sources: string; scope: string; status: string }
 export interface ChatRow { day: string; source: 'dashboard' | 'portal'; person: string; role: string; question: string; answer: string; tools: string; status: 'ANSWERED' | 'LIMIT' | 'BUDGET' | 'REFUSED' | 'ERROR' | 'ADMIN'; at: string }
 
 export interface SugaStore {
@@ -25,6 +29,9 @@ export interface SugaStore {
   chatCount(day: string, person: string): Promise<number>;
   addChat(c: ChatRow): Promise<void>;
   purgeChat(beforeDay: string): Promise<number>;
+  /** v0.5.0 */ kvGet(key: string): Promise<string | null>;
+  kvSet(key: string, value: string | null): Promise<void>;
+  addAudit(a: AuditRow): Promise<void>;
 }
 
 export class MemoryStore implements SugaStore {
@@ -40,6 +47,10 @@ export class MemoryStore implements SugaStore {
   async chatCount(day: string, person: string): Promise<number> { return this.chats.filter((c) => c.day === day && c.person === person && c.status === 'ANSWERED').length; }
   async addChat(c: ChatRow): Promise<void> { this.chats.push(c); }
   async purgeChat(beforeDay: string): Promise<number> { const n = this.chats.length; this.chats = this.chats.filter((c) => c.day >= beforeDay); return n - this.chats.length; }
+  kv = new Map<string, string>(); audits: AuditRow[] = [];
+  async kvGet(key: string): Promise<string | null> { return this.kv.has(key) ? this.kv.get(key)! : null; }
+  async kvSet(key: string, value: string | null): Promise<void> { if (value === null) this.kv.delete(key); else this.kv.set(key, value); }
+  async addAudit(a: AuditRow): Promise<void> { this.audits.push(a); }
 }
 
 export class MssqlStore implements SugaStore {
@@ -65,7 +76,9 @@ export class MssqlStore implements SugaStore {
       "IF OBJECT_ID(N'suga.lease', N'U') IS NULL CREATE TABLE suga.lease (name NVARCHAR(60) NOT NULL, lease_key NVARCHAR(60) NOT NULL, holder NVARCHAR(100) NOT NULL, at DATETIME2(3) NOT NULL, CONSTRAINT PK_suga_lease PRIMARY KEY (name, lease_key));" +
       "IF OBJECT_ID(N'suga.run', N'U') IS NULL CREATE TABLE suga.run (id BIGINT IDENTITY PRIMARY KEY, job NVARCHAR(40) NOT NULL, day CHAR(10) NOT NULL, status NVARCHAR(20) NOT NULL, detail NVARCHAR(1000) NOT NULL, at DATETIME2(3) NOT NULL);" +
       "IF OBJECT_ID(N'suga.chat', N'U') IS NULL CREATE TABLE suga.chat (id BIGINT IDENTITY PRIMARY KEY, day CHAR(10) NOT NULL, source NVARCHAR(10) NOT NULL, person NVARCHAR(200) NOT NULL, role NVARCHAR(20) NOT NULL, question NVARCHAR(2000) NOT NULL, answer NVARCHAR(MAX) NOT NULL, tools NVARCHAR(500) NOT NULL, status NVARCHAR(10) NOT NULL, at DATETIME2(3) NOT NULL);" +
-      "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_suga_chat_day_person') CREATE INDEX IX_suga_chat_day_person ON suga.chat (day, person);");
+      "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_suga_chat_day_person') CREATE INDEX IX_suga_chat_day_person ON suga.chat (day, person);" +
+      "IF OBJECT_ID(N'suga.kv', N'U') IS NULL CREATE TABLE suga.kv (k NVARCHAR(250) NOT NULL PRIMARY KEY, v NVARCHAR(MAX) NOT NULL, at DATETIME2(3) NOT NULL);" +
+      "IF OBJECT_ID(N'suga.audit', N'U') IS NULL CREATE TABLE suga.audit (id BIGINT IDENTITY PRIMARY KEY, at DATETIME2(3) NOT NULL, email NVARCHAR(200) NOT NULL, role NVARCHAR(40) NOT NULL, category NVARCHAR(40) NOT NULL, sources NVARCHAR(200) NOT NULL, scope NVARCHAR(40) NOT NULL, status NVARCHAR(30) NOT NULL);");
   }
   async usageTotal(month: string): Promise<number> {
     const r = await (await this.connect()).request().input('m', this.sql.Char(7), month).query('SELECT ISNULL(SUM(usd), 0) AS t FROM suga.usage WHERE month = @m;');
@@ -112,5 +125,20 @@ export class MssqlStore implements SugaStore {
   async purgeChat(beforeDay: string): Promise<number> {
     const r = await (await this.connect()).request().input('d', this.sql.Char(10), beforeDay).query('DELETE FROM suga.chat WHERE day < @d;');
     return Number(r.rowsAffected && r.rowsAffected[0]) || 0;
+  }
+  async kvGet(key: string): Promise<string | null> {
+    const r = await (await this.connect()).request().input('k', this.sql.NVarChar(250), key).query('SELECT v FROM suga.kv WHERE k = @k;');
+    return r.recordset.length ? String(r.recordset[0].v) : null;
+  }
+  async kvSet(key: string, value: string | null): Promise<void> {
+    const q = (await this.connect()).request().input('k', this.sql.NVarChar(250), key);
+    if (value === null) { await q.query('DELETE FROM suga.kv WHERE k = @k;'); return; }
+    await q.input('v', this.sql.NVarChar(this.sql.MAX), value).input('at', this.sql.DateTime2(3), new Date())
+      .query('MERGE suga.kv WITH (HOLDLOCK) AS t USING (SELECT @k AS k) AS s ON t.k = s.k WHEN MATCHED THEN UPDATE SET v = @v, at = @at WHEN NOT MATCHED THEN INSERT (k, v, at) VALUES (@k, @v, @at);');
+  }
+  async addAudit(a: AuditRow): Promise<void> {
+    await (await this.connect()).request().input('at', this.sql.DateTime2(3), new Date(a.at)).input('e', this.sql.NVarChar(200), a.email).input('r', this.sql.NVarChar(40), a.role.slice(0, 40))
+      .input('c', this.sql.NVarChar(40), a.category.slice(0, 40)).input('s', this.sql.NVarChar(200), a.sources.slice(0, 200)).input('sc', this.sql.NVarChar(40), a.scope.slice(0, 40)).input('st', this.sql.NVarChar(30), a.status.slice(0, 30))
+      .query('INSERT INTO suga.audit (at, email, role, category, sources, scope, status) VALUES (@at, @e, @r, @c, @s, @sc, @st);');
   }
 }

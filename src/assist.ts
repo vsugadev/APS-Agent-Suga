@@ -17,6 +17,13 @@
  *   - NO_INFO with strong evidence → asked once more with the best items only; the log tells "no-hits" (retrieval found nothing)
  *     from "no-info" (found, but the model saw no answer);
  *   - "/…" Admin commands (rag/admin.ts) — Dashboard Admin / Super Admin only, role checked with the Dashboard (server-side).
+ *
+ * v0.5.0
+ *   - Google review step for EVERY user (gate.ts): after the language is chosen nobody can ask until "Yes, I submitted my review" is
+ *     recorded for the current gate version; confirmed people get Continue / Skip. Enforced here, so no window, tab or direct call skips it.
+ *   - operational questions (ops.ts) for Super Admin, Admin, BOD, Head Master, Vice Principal (Dashboard staff only): the Dashboard
+ *     confirms the role, a 6-digit code goes to the person's own APS e-mail, then answers are built from the Dashboard's data AS THAT
+ *     PERSON (their scope) — never invented. Every privileged request is written to suga.audit (no code, no student data).
  */
 import type { SugaConfig } from './config';
 import type { DashboardPort } from './dashboard';
@@ -31,11 +38,16 @@ import { retrieve } from './rag/retrieve';
 import { isAdminCommand, runAdminCommand } from './rag/admin';
 import type { KnowledgeSync } from './rag/sync';
 import { contextHeader } from './rag/chunker';
+import type { MailPort } from './mailer';
+import { classifyOps, gatherFacts, buildOpsAnswer, type OpsCategory } from './ops';
+import { reviewConfirmed, confirmReview, issueOtp, checkOtp, pendingOtp, verifiedSession, openVerified, maskEmail, apsRoleOf, ROLE_NAMES,
+  REVIEW_YES, REVIEW_NOT_YET, REVIEW_CONTINUE } from './gate';
 
 export interface AssistDeps {
   cfg: SugaConfig; dash: DashboardPort; store: SugaStore; llm: LocalLlm; settings: () => AgentSettings;
   knowledge: KnowledgeStore; updates: PriorityUpdates; now: () => Date; log: (m: string) => void;
   /** v0.4.0: for the Admin crawl commands (absent in some tests) */ sync?: KnowledgeSync;
+  /** v0.5.0: e-mails the one-time code (absent in some tests → the code cannot be sent) */ mail?: MailPort;
 }
 export interface AssistInput {
   source: 'dashboard' | 'portal'; email: string; firstName?: string; language?: string; question?: string; hello?: boolean;
@@ -46,9 +58,10 @@ export interface AssistInput {
   dashRole?: string;
 }
 export interface AssistResult {
-  answer: string; remaining: number; status: 'HELLO' | 'CHOOSE_LANGUAGE' | 'LANGUAGE_SET' | 'ANSWERED' | 'NO_INFO' | 'VERIFY_STUDENT' | 'UPDATE_SAVED' | 'REFUSED' | 'LIMIT' | 'OFF' | 'UNAVAILABLE' | 'ADMIN';
+  answer: string; remaining: number; status: 'HELLO' | 'CHOOSE_LANGUAGE' | 'LANGUAGE_SET' | 'REVIEW_REQUIRED' | 'READY' | 'OTP_SENT' | 'VERIFIED' | 'ANSWERED' | 'NO_INFO' | 'VERIFY_STUDENT' | 'UPDATE_SAVED' | 'REFUSED' | 'LIMIT' | 'OFF' | 'UNAVAILABLE' | 'ADMIN';
   agentName: string; language?: Lang; category?: Category; sources?: { title: string; url: string }[];
-  choices?: { id: Lang; label: string }[];
+  choices?: { id: string; label: string; send?: string }[];
+  /** v0.5.0: the Google review step — the link the chat window shows as a button */ gate?: { kind: 'review'; url: string; button: string };
   /** v0.3.0: the chat window shows this once, after `afterAnswers` answers (Google review invitation). */
   review?: { url: string; text: string; button: string; afterAnswers: number };
 }
@@ -108,6 +121,18 @@ function reviewFor(s: AgentSettings, audience: 'staff' | 'parent', lang: Lang): 
   return { url: r.url, text: r.text[lang], button: r.button[lang], afterAnswers: r.afterAnswers };
 }
 
+const RV = {
+  ask: ['🙏 Support Avvaiyar Padasalai\n\nBefore asking your next question, please take a moment to share your experience with Avvaiyar Padasalai on Google.\n\nYour review helps our volunteers, teachers, parents, and students discover and support our Tamil Virtual School.\n\n⭐ Please submit your Google Review to continue.\n\nHave you submitted your Google Review?',
+    '🙏 அவ்வையார் பாடசாலையை ஆதரியுங்கள்\n\nஅடுத்த கேள்வியைக் கேட்கும் முன், அவ்வையார் பாடசாலை பற்றிய உங்கள் அனுபவத்தை Google-இல் பகிர்ந்துகொள்ளுங்கள்.\n\nஉங்கள் மதிப்பாய்வு எங்கள் தன்னார்வலர்கள், ஆசிரியர்கள், பெற்றோர் மற்றும் மாணவர்கள் எங்கள் தமிழ் இணையப் பள்ளியைக் கண்டறிந்து ஆதரிக்க உதவுகிறது.\n\n⭐ தொடர உங்கள் Google மதிப்பாய்வைச் சமர்ப்பிக்கவும்.\n\nஉங்கள் Google மதிப்பாய்வைச் சமர்ப்பித்துவிட்டீர்களா?'],
+  button: ['⭐ Write a Google Review', '⭐ Google மதிப்பாய்வு எழுதுக'],
+  yes: ['Yes, I submitted my review', 'ஆம், சமர்ப்பித்துவிட்டேன்'], notYet: ['Not Yet', 'இன்னும் இல்லை'],
+  stillNeeded: ['Please submit your Google Review to continue — then press "Yes, I submitted my review".', 'தொடர உங்கள் Google மதிப்பாய்வைச் சமர்ப்பித்து, பின் "ஆம், சமர்ப்பித்துவிட்டேன்" என்பதை அழுத்தவும்.'],
+  thanks: ['Thank you for supporting Avvaiyar Padasalai with your Google Review! 🙏', 'உங்கள் Google மதிப்பாய்வின் மூலம் அவ்வையார் பாடசாலையை ஆதரித்ததற்கு நன்றி! 🙏'],
+  cont: ['Continue to Ask Suga', 'Ask Suga-வுக்குத் தொடரவும்'], skip: ['Skip', 'தவிர்'],
+  ready: ['Please type your question.', 'உங்கள் கேள்வியை எழுதவும்.'],
+};
+const rv = (k: keyof typeof RV, l: Lang) => RV[k][l === 'ta' ? 1 : 0];
+
 export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistResult> {
   const s = d.settings(), name = s.agentName, started = Date.now();
   const email = String(input.email || '').toLowerCase(), day = nyParts(d.now()).date;
@@ -127,7 +152,23 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
   if (input.hello) { void d.llm.warm(s.llm.model, 'chat'); void d.llm.warm(s.llm.embeddingModel, 'embed'); }
   if (input.hello) return { ...base, answer: s.languageMode === 'ask' ? greeting('en') : text(s, s.greeting, s.languageMode), remaining: -1, status: 'HELLO', choices: s.languageMode === 'ask' ? CHOICES : undefined, language: lang || undefined };
   const question = String(input.question || '').trim().slice(0, 1000);
-  for (const [re, l] of LANG_WORDS) if (re.test(question)) return { ...base, answer: text(s, s.languageSet, l), remaining: -1, status: 'LANGUAGE_SET', language: l };
+  // v0.5.0 Google review step (every user, every role) — server-side, so no window, tab or direct call can skip it
+  const gateOn = d.cfg.reviewGate && d.cfg.reviewGate.enabled;
+  const reviewed = async () => !gateOn || await reviewConfirmed(d.store, email, d.cfg.reviewGate.version).catch(() => false);
+  const reviewAsk = (l: Lang, prefix = ''): AssistResult => ({ ...base, answer: (prefix ? prefix + '\n\n' : '') + rv('ask', l), remaining: -1, status: 'REVIEW_REQUIRED', language: l,
+    gate: { kind: 'review', url: d.cfg.reviewGate.url, button: rv('button', l) }, choices: [{ id: 'review_yes', label: rv('yes', l), send: REVIEW_YES }, { id: 'review_not_yet', label: rv('notYet', l), send: REVIEW_NOT_YET }] });
+  for (const [re, l] of LANG_WORDS) if (re.test(question)) {
+    if (!gateOn) return { ...base, answer: text(s, s.languageSet, l), remaining: -1, status: 'LANGUAGE_SET', language: l };
+    if (!(await reviewed())) return reviewAsk(l, text(s, s.languageSet, l));
+    return { ...base, answer: rv('thanks', l), remaining: -1, status: 'LANGUAGE_SET', language: l,
+      choices: [{ id: 'review_continue', label: rv('cont', l), send: REVIEW_CONTINUE }, { id: 'review_skip', label: rv('skip', l), send: REVIEW_CONTINUE }] };
+  }
+  if (gateOn) {
+    const gl: Lang = lang || 'en';
+    if (question === REVIEW_YES) { await confirmReview(d.store, email, d.cfg.reviewGate.version, d.now()); await log('ANSWERED', 'REVIEW_CONFIRMED'); return { ...base, answer: rv('thanks', gl) + '\n\n' + rv('ready', gl), remaining: -1, status: 'READY', language: lang || undefined }; }
+    if (!(await reviewed())) { await log('REFUSED', 'REVIEW_GATE'); return question === REVIEW_NOT_YET ? reviewAsk(gl, rv('stillNeeded', gl)) : reviewAsk(gl); }
+    if (question === REVIEW_CONTINUE || question === REVIEW_NOT_YET) return { ...base, answer: rv('ready', gl), remaining: -1, status: 'READY', language: lang || undefined };
+  }
   // v0.4.0 Admin commands: the role comes from the Dashboard (server-side), never from the request
   if (isAdminCommand(question)) {
     const role = input.source === 'dashboard' ? await d.dash.whoami(email).catch(() => 'none') : 'none';
@@ -141,6 +182,13 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
   if (!lang) return { ...base, answer: greeting('en'), remaining: -1, status: 'CHOOSE_LANGUAGE', choices: CHOICES };
   if (!question) return { ...base, answer: lang === 'ta' ? 'உங்கள் கேள்வியை எழுதவும்.' : 'Please type your question.', remaining: -1, status: 'REFUSED', language: lang };
 
+  // v0.5.0 operational questions (Dashboard staff only): role confirmed by the Dashboard, e-mail code, answers from the person's own scope
+  if (input.source === 'dashboard' && !isStudent) {
+    const nowMs = d.now().getTime();
+    if (/^\d{6}$/.test(question) && await pendingOtp(d.store, email, nowMs).catch(() => false)) return verifyCode(d, input, email, question, lang, base, log);
+    const ops = classifyOps(question);
+    if (ops) return operational(d, input, email, question, ops, lang, base, log, limit, day);
+  }
   const category = await classify(question, { source: input.source }, d.llm, s.llm.model);
 
   if (category === 'ADMIN_UPDATE') {
@@ -199,4 +247,76 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
   const answerText = clean.text + '\n\n' + (lang === 'ta' ? 'ஆதாரம்: ' : 'Source: ') + sources.map((x) => x.title + (x.url ? ' (' + x.url + ')' : '')).join('; ');
   await log('ANSWERED', category + ';' + r.pass);
   return { ...base, answer: answerText, remaining: remainingAfter, status: 'ANSWERED', language: lang, category, sources, review };
+}
+
+
+type LogFn = (status: ChatRow['status'], category: string, role?: string) => Promise<void>;
+const OT = {
+  notAllowed: ['Operational APS questions (classes, attendance, Google Classroom) are available to Super Admin, Admin, BOD, Head Master and Vice Principal. Please use the Dashboard screens for your classes.', 'APS செயல்பாட்டுக் கேள்விகள் (வகுப்புகள், வருகை, Google Classroom) சூப்பர் நிர்வாகி, நிர்வாகி, இயக்குநர் குழு, தலைமை ஆசிரியர், துணை முதல்வர் ஆகியோருக்கு மட்டும். உங்கள் வகுப்புகளுக்கு Dashboard திரைகளைப் பயன்படுத்தவும்.'],
+  sent: ['To protect APS data, please confirm it is you: I sent a 6-digit code to your APS e-mail ({e}). Type the code here. It is valid for 10 minutes.', 'APS தரவைப் பாதுகாக்க, நீங்கள்தான் என்பதை உறுதிசெய்யவும்: உங்கள் APS மின்னஞ்சலுக்கு ({e}) 6 இலக்கக் குறியீடு அனுப்பியுள்ளேன். அதை இங்கே எழுதவும். 10 நிமிடங்கள் செல்லும்.'],
+  sendFailed: ['The verification code could not be sent right now. Please try again in a few minutes.', 'சரிபார்ப்புக் குறியீட்டை இப்போது அனுப்ப முடியவில்லை. சில நிமிடங்களில் மீண்டும் முயற்சிக்கவும்.'],
+  tooMany: ['Too many codes were requested. Please wait 15 minutes and ask again.', 'அதிகமான குறியீடுகள் கோரப்பட்டன. 15 நிமிடங்கள் கழித்து மீண்டும் கேளுங்கள்.'],
+  locked: ['Too many wrong codes. Verification is blocked for 15 minutes.', 'தவறான குறியீடுகள் அதிகம். 15 நிமிடங்கள் சரிபார்ப்பு தடுக்கப்பட்டுள்ளது.'],
+  wrong: ['That code is not correct. {n} tries left.', 'குறியீடு தவறு. இன்னும் {n} முயற்சிகள் உள்ளன.'],
+  expired: ['That code has expired. Ask your question again for a new code.', 'குறியீட்டின் காலம் முடிந்தது. புதிய குறியீட்டுக்கு உங்கள் கேள்வியை மீண்டும் கேளுங்கள்.'],
+  verified: ['Identity verified successfully.\n\nVerified user: {e}\nAPS Role: {r}\nAccess scope: {s}\n\nAsk Suga can now provide role-based APS operational information available to your role.', 'அடையாளம் வெற்றிகரமாகச் சரிபார்க்கப்பட்டது.\n\nசரிபார்க்கப்பட்ட பயனர்: {e}\nAPS பங்கு: {r}\nஅணுகல்: {s}\n\nஉங்கள் பங்குக்கு உரிய APS செயல்பாட்டுத் தகவல்களை இப்போது Ask Suga வழங்கும்.'],
+  scopeAll: ['all APS classes', 'அனைத்து APS வகுப்புகளும்'], scopeAssigned: ['your assigned Nilai / classes', 'உங்களுக்கு ஒதுக்கப்பட்ட நிலை / வகுப்புகள்'],
+};
+const ot = (k: keyof typeof OT, l: Lang | null, v: Record<string, string> = {}) => OT[k][l === 'ta' ? 1 : 0].replace(/\{(\w)\}/g, (_m, x) => v[x] !== undefined ? v[x] : '');
+
+async function identityOf(d: AssistDeps, email: string): Promise<{ role: string; label: string; scope: string }> {
+  if (d.dash.identity) return d.dash.identity(email);
+  return { role: await d.dash.whoami(email), label: '', scope: 'all' };
+}
+function nyDate(now: Date): string { return nyParts(now).date; }
+
+async function operational(d: AssistDeps, input: AssistInput, email: string, question: string, cat: OpsCategory, lang: Lang, base: { agentName: string }, log: LogFn, limit: number, day: string): Promise<AssistResult> {
+  const now = d.now(), nowMs = now.getTime();
+  const audit = (role: string, status: string, sources = '', scope = '') => d.store.addAudit({ at: now.toISOString(), email, role, category: cat, sources, scope, status }).catch(() => undefined);
+  let who: { role: string; label: string; scope: string };
+  try { who = await identityOf(d, email); } catch { await audit('unknown', 'ROLE_CHECK_FAILED'); return { ...base, answer: ot('sendFailed', lang).replace(/verification code/i, 'role check'), remaining: -1, status: 'UNAVAILABLE', language: lang }; }
+  const apsRole = apsRoleOf(who.role, who.label);
+  if (d.cfg.privilegedRoles.indexOf(apsRole) < 0) { await audit(apsRole, 'REFUSED_ROLE'); await log('REFUSED', 'OPS_' + cat, who.role); return { ...base, answer: ot('notAllowed', lang), remaining: -1, status: 'REFUSED', language: lang }; }
+  if (d.cfg.otpEnabled) {
+    const v = await verifiedSession(d.store, email, nowMs).catch(() => null);
+    if (!v || v.role !== who.role) {
+      const r = await issueOtp(d.store, email, question, nowMs);
+      if (r.refused) { await audit(apsRole, 'OTP_' + r.refused); return { ...base, answer: ot(r.refused === 'LOCKED' ? 'locked' : 'tooMany', lang), remaining: -1, status: 'REFUSED', language: lang }; }
+      const sent = d.mail ? await d.mail.send({ to: email, subject: 'Ask Suga verification code', text: 'Your Ask Suga verification code is ' + r.code + '. It is valid for 10 minutes. If you did not ask for it, ignore this e-mail.',
+        html: '<p>Your Ask Suga verification code is <b style="font-size:20px;letter-spacing:3px">' + r.code + '</b>.</p><p>It is valid for 10 minutes. If you did not ask for it, ignore this e-mail.</p>' }).catch(() => ({ ok: false })) : { ok: false };
+      await audit(apsRole, sent.ok ? 'OTP_SENT' : 'OTP_SEND_FAILED');
+      if (!sent.ok) { d.log('[Gate] verification code not sent (' + apsRole + ')'); return { ...base, answer: ot('sendFailed', lang), remaining: -1, status: 'UNAVAILABLE', language: lang }; }
+      return { ...base, answer: ot('sent', lang, { e: maskEmail(email) }), remaining: -1, status: 'OTP_SENT', language: lang };
+    }
+  }
+  const used = await d.store.chatCount(day, email).catch(() => 0);
+  if (used >= limit) { await log('LIMIT', 'OPS_' + cat, who.role); return { ...base, answer: lang === 'ta' ? 'இன்றைய ' + limit + ' கேள்விகளும் முடிந்துவிட்டன. நாளை மீண்டும் கேளுங்கள்.' : 'You have used today\'s ' + limit + ' questions. Please ask again tomorrow.', remaining: 0, status: 'LIMIT', language: lang }; }
+  const facts = await gatherFacts(d.dash, email, cat, question, nyDate(now));
+  const out = buildOpsAnswer(cat, facts, lang, who, question);
+  await audit(apsRole, out.status, out.sources.join('+'), who.scope);
+  await log(out.status === 'UNAVAILABLE' ? 'ERROR' : 'ANSWERED', 'OPS_' + cat, who.role);
+  return { ...base, answer: out.text, remaining: Math.max(0, limit - used - 1), status: out.status === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'ANSWERED', language: lang };
+}
+
+async function verifyCode(d: AssistDeps, input: AssistInput, email: string, code: string, lang: Lang, base: { agentName: string }, log: LogFn): Promise<AssistResult> {
+  const now = d.now(), nowMs = now.getTime();
+  const r = await checkOtp(d.store, email, code, nowMs);
+  const audit = (role: string, status: string, scope = '') => d.store.addAudit({ at: now.toISOString(), email, role, category: 'OTP_VERIFY', sources: '', scope, status }).catch(() => undefined);
+  if (!r.ok) {
+    await audit('', 'OTP_' + r.why);
+    const msg = r.why === 'LOCKED' ? ot('locked', lang) : r.why === 'WRONG' ? ot('wrong', lang, { n: String(r.left) }) : ot('expired', lang);
+    return { ...base, answer: msg, remaining: -1, status: 'REFUSED', language: lang };
+  }
+  let who: { role: string; label: string; scope: string };
+  try { who = await identityOf(d, email); } catch { return { ...base, answer: ot('sendFailed', lang), remaining: -1, status: 'UNAVAILABLE', language: lang }; }
+  const apsRole = apsRoleOf(who.role, who.label);
+  if (d.cfg.privilegedRoles.indexOf(apsRole) < 0) { await audit(apsRole, 'REFUSED_ROLE'); return { ...base, answer: ot('notAllowed', lang), remaining: -1, status: 'REFUSED', language: lang }; }
+  await openVerified(d.store, email, { role: who.role, label: who.label, scope: who.scope }, nowMs);
+  await audit(apsRole, 'VERIFIED', who.scope);
+  const roleName = (ROLE_NAMES[apsRole] || [apsRole, apsRole])[lang === 'ta' ? 1 : 0];
+  const msg = ot('verified', lang, { e: email, r: roleName, s: who.scope === 'assigned' ? ot('scopeAssigned', lang) : ot('scopeAll', lang) });
+  const pendingCat = r.pending ? classifyOps(r.pending) : null;
+  if (!pendingCat) return { ...base, answer: msg, remaining: -1, status: 'VERIFIED', language: lang };
+  const next = await operational(d, input, email, r.pending, pendingCat, lang, base, log, input.source === 'dashboard' ? d.cfg.chatLimitStaff : d.cfg.chatLimitParent, nyDate(now));
+  return { ...next, answer: msg + '\n\n— ' + r.pending + '\n\n' + next.answer };
 }

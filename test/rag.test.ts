@@ -25,7 +25,7 @@ const D = '@avvaiyarpadasalai.org';
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'suga-kb-'));
 
 function setup(reply: (sys: string, prompt: string) => string = () => 'Enrollment starts June 15, 2027.', over: Record<string, string> = {}, dir: string | null = null) {
-  const cfg = loadConfig({ SUGA_CHAT_LIMIT_STAFF: '10', SUGA_CHAT_LIMIT_PARENT: '5', AGENT_SUGA_SECRET: 'd1'.repeat(32), AGENT_SUGA_PORTAL_SECRET: 'p1'.repeat(32), KNOWLEDGE_BASE_PATH: dir || '/nonexistent', ...over } as any);
+  const cfg = loadConfig({ SUGA_CHAT_LIMIT_STAFF: '10', SUGA_CHAT_LIMIT_PARENT: '5', AGENT_SUGA_SECRET: 'd1'.repeat(32), AGENT_SUGA_PORTAL_SECRET: 'p1'.repeat(32), KNOWLEDGE_BASE_PATH: dir || '/nonexistent', ASK_SUGA_GOOGLE_REVIEW_ENABLED: 'false', ...over } as any);
   const settingsFile = new SettingsFile(dir ? path.join(dir, 'metadata', 'agent-settings.json') : null);
   const settings = () => settingsFile.get();
   const llm = new FakeLlm((r) => reply(r.system, r.prompt));

@@ -87,6 +87,27 @@ App settings: `AGENT_SUGA_URL` = `https://aps-agent-suga-hdf7cxdtg7hyejay.eastus
 - Check: Dashboard as Admin → Ask Suga → `/crawl-report` (pages by status, failed pages, sitemaps), `/check-knowledge` (all PASS),
   `/debug What are the class timings?` (ay.html first). Or run `docs/ask-suga-round.ps1`. Details: `docs/KNOWLEDGE_PIPELINE.md`.
 
+## 3d. Ask Suga v0.5.0 — Google review step + operational answers (Dashboard v0.45.0, Parent Portal v0.26.0)
+
+App settings on the Agent Suga web app (all optional — these are the defaults):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ASK_SUGA_GOOGLE_REVIEW_ENABLED` | `true` | After the language is chosen, EVERY user (staff and parents) must confirm "Yes, I submitted my review" before asking. Stored in `suga.kv`, so refresh / new tab / direct calls cannot skip it. `false` = off |
+| `GOOGLE_REVIEW_URL` | `https://g.page/r/CUwNOLbnb2InEAE/review` | The official APS Google review link |
+| `GOOGLE_REVIEW_GATE_VERSION` | `2026-12` | Change it (e.g. `2027-06`) to ask everyone again |
+| `ASK_SUGA_PRIVILEGED_ROLES` | `SUPER_ADMIN,ADMIN,BOD,HM,VP` | Who may ask operational questions (Dashboard staff only; the Dashboard decides the role) |
+| `ASK_SUGA_OTP_ENABLED` | `true` | A 6-digit code to the person's own APS e-mail before operational answers (10 min, 5 tries, 15 min lock, 3 codes / 15 min; 8-hour verified session). Needs `GOOGLE_SERVICE_ACCOUNT_JSON` (gmail.send) |
+
+Operational questions ("How was today's class?", "Which students missed more than 4 classes?", "Is any teacher not attending classes this
+week?", "Give status on this week's 13 classes", "Show Google Classroom activity", "Any major problems?", "How can I improve my class?")
+are answered from the Dashboard AS THAT PERSON (Dashboard v0.45.0 `getAttendanceInsights` + `getAssignmentHealthCard`): a limited Head
+Master / VP sees only their class groups. The answer is built by code from those numbers (never by the model) and every privileged request
+is written to `suga.audit` (role, category, data sources, scope, outcome — never the code, never the question text or student data).
+
+Order: deploy Dashboard v0.45.0 first (BOD on the agent API, the insights read, the review buttons in the chat window), then Parent Portal
+v0.26.0 (review buttons for parents), then Agent Suga v0.5.0 (the gate turns on with it).
+
 ## 4. Check (chat)
 
 - v0.3.0: open the chat → greeting + **English / தமிழ்** → ask "When does enrollment start?" → an answer with "Source: …".
