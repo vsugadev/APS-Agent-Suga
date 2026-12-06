@@ -50,13 +50,17 @@ test('review: language → review required (link + Yes / Not yet); blocked until
   for (const [source, email] of [['portal', 'parent@gmail.com'], ['dashboard', 'priya' + D], ['dashboard', 'admin' + D]] as const) {
     const l = await assist(x.d, { source, email, question: 'English' });
     assert.equal(l.status, 'REVIEW_REQUIRED', source + ' ' + email); assert.equal(l.gate!.url, 'https://g.page/r/CUwNOLbnb2InEAE/review');
-    assert.deepEqual(l.choices!.map((c) => c.send), [REVIEW_YES, REVIEW_NOT_YET]); assert.match(l.answer, /Have you submitted your Google Review\?/);
+    assert.deepEqual(l.choices!.map((c) => c.send), [REVIEW_YES, REVIEW_NOT_YET]); assert.match(l.answer, /https:\/\/g\.page\/r\/CUwNOLbnb2InEAE\/review/); assert.equal(l.gate!.send, REVIEW_YES, 'clicking the review button confirms');
     const q = await assist(x.d, { source, email, language: 'en', question: 'When does enrollment start?' });
     assert.equal(q.status, 'REVIEW_REQUIRED', 'a question is blocked (also a direct call with the language set)');
     const n = await assist(x.d, { source, email, language: 'en', question: REVIEW_NOT_YET });
     assert.equal(n.status, 'REVIEW_REQUIRED'); assert.match(n.answer, /Please submit your Google Review to continue/);
     assert.equal((await assist(x.d, { source, email, language: 'en', question: REVIEW_CONTINUE })).status, 'REVIEW_REQUIRED', 'Skip / Continue is not a way round');
   }
+  // v0.5.1: a typed "Yes" (older chat windows without buttons) also confirms; a real question never does
+  assert.equal((await assist(x.d, { source: 'dashboard', email: 'priya' + D, language: 'en', question: 'Yes' })).status, 'READY');
+  assert.equal((await assist(x.d, { source: 'dashboard', email: 'priya' + D, language: 'en', question: 'When does enrollment start?' })).status !== 'REVIEW_REQUIRED', true);
+  assert.equal((await assist(x.d, { source: 'dashboard', email: 'admin' + D, language: 'en', question: 'yes what is the fee?' })).status, 'REVIEW_REQUIRED');
   const y = await assist(x.d, { source: 'portal', email: 'parent@gmail.com', language: 'en', question: REVIEW_YES });
   assert.equal(y.status, 'READY'); assert.match(y.answer, /Thank you for supporting Avvaiyar Padasalai/);
   // a new chat window (refresh / another tab / browser): the language step now offers Continue / Skip, questions go through
@@ -65,7 +69,7 @@ test('review: language → review required (link + Yes / Not yet); blocked until
   assert.deepEqual(again.choices!.map((c) => c.id), ['review_continue', 'review_skip']);
   assert.equal((await assist(x.d, { source: 'portal', email: 'parent@gmail.com', language: 'en', question: REVIEW_CONTINUE })).status, 'READY');
   assert.notEqual((await assist(x.d, { source: 'portal', email: 'parent@gmail.com', language: 'en', question: 'When does enrollment start?' })).status, 'REVIEW_REQUIRED');
-  assert.equal((await assist(x.d, { source: 'dashboard', email: 'priya' + D, language: 'en', question: 'When does enrollment start?' })).status, 'REVIEW_REQUIRED', 'another person still blocked');
+  assert.equal((await assist(x.d, { source: 'dashboard', email: 'hm' + D, language: 'en', question: 'When does enrollment start?' })).status, 'REVIEW_REQUIRED', 'another person still blocked');
   assert.equal((await assist(x.d, { source: 'dashboard', email: 'admin' + D, question: '/debug x' })).status, 'REVIEW_REQUIRED', 'admin commands too');
 });
 

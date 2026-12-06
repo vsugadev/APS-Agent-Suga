@@ -138,3 +138,5 @@ Briefing:
 Each briefing reads at most about 45,000 characters of Dashboard data (about 15,000 tokens) and writes at most 900 tokens: about
 **$0.02** at the default small-model price, usually much less. 30 people every day ≈ $18 a month at most. The cap stops the rest
 of a day's briefings when $25 would be passed, and the log says so.
+
+v0.5.1: the review message carries the link as a button and as a clickable link; clicking it (or answering "Yes") unlocks the next question.

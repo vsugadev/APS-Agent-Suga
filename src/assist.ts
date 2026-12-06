@@ -61,7 +61,7 @@ export interface AssistResult {
   answer: string; remaining: number; status: 'HELLO' | 'CHOOSE_LANGUAGE' | 'LANGUAGE_SET' | 'REVIEW_REQUIRED' | 'READY' | 'OTP_SENT' | 'VERIFIED' | 'ANSWERED' | 'NO_INFO' | 'VERIFY_STUDENT' | 'UPDATE_SAVED' | 'REFUSED' | 'LIMIT' | 'OFF' | 'UNAVAILABLE' | 'ADMIN';
   agentName: string; language?: Lang; category?: Category; sources?: { title: string; url: string }[];
   choices?: { id: string; label: string; send?: string }[];
-  /** v0.5.0: the Google review step — the link the chat window shows as a button */ gate?: { kind: 'review'; url: string; button: string };
+  /** v0.5.0: the Google review step — the link the chat window shows as a button; v0.5.1: `send` = what the window sends when it is clicked */ gate?: { kind: 'review'; url: string; button: string; send?: string };
   /** v0.3.0: the chat window shows this once, after `afterAnswers` answers (Google review invitation). */
   review?: { url: string; text: string; button: string; afterAnswers: number };
 }
@@ -122,8 +122,8 @@ function reviewFor(s: AgentSettings, audience: 'staff' | 'parent', lang: Lang): 
 }
 
 const RV = {
-  ask: ['🙏 Support Avvaiyar Padasalai\n\nBefore asking your next question, please take a moment to share your experience with Avvaiyar Padasalai on Google.\n\nYour review helps our volunteers, teachers, parents, and students discover and support our Tamil Virtual School.\n\n⭐ Please submit your Google Review to continue.\n\nHave you submitted your Google Review?',
-    '🙏 அவ்வையார் பாடசாலையை ஆதரியுங்கள்\n\nஅடுத்த கேள்வியைக் கேட்கும் முன், அவ்வையார் பாடசாலை பற்றிய உங்கள் அனுபவத்தை Google-இல் பகிர்ந்துகொள்ளுங்கள்.\n\nஉங்கள் மதிப்பாய்வு எங்கள் தன்னார்வலர்கள், ஆசிரியர்கள், பெற்றோர் மற்றும் மாணவர்கள் எங்கள் தமிழ் இணையப் பள்ளியைக் கண்டறிந்து ஆதரிக்க உதவுகிறது.\n\n⭐ தொடர உங்கள் Google மதிப்பாய்வைச் சமர்ப்பிக்கவும்.\n\nஉங்கள் Google மதிப்பாய்வைச் சமர்ப்பித்துவிட்டீர்களா?'],
+  ask: ['🙏 Support Avvaiyar Padasalai\n\nBefore asking your next question, please take a moment to share your experience with Avvaiyar Padasalai on Google.\n\nYour review helps our volunteers, teachers, parents, and students discover and support our Tamil Virtual School.\n\n⭐ Please click the Google Review button below and share your review — then you can ask your question.\n\nAlready submitted? Press "Yes, I submitted my review" (or type Yes).',
+    '🙏 அவ்வையார் பாடசாலையை ஆதரியுங்கள்\n\nஅடுத்த கேள்வியைக் கேட்கும் முன், அவ்வையார் பாடசாலை பற்றிய உங்கள் அனுபவத்தை Google-இல் பகிர்ந்துகொள்ளுங்கள்.\n\nஉங்கள் மதிப்பாய்வு எங்கள் தன்னார்வலர்கள், ஆசிரியர்கள், பெற்றோர் மற்றும் மாணவர்கள் எங்கள் தமிழ் இணையப் பள்ளியைக் கண்டறிந்து ஆதரிக்க உதவுகிறது.\n\n⭐ கீழே உள்ள Google மதிப்பாய்வு பொத்தானை அழுத்தி உங்கள் மதிப்பாய்வைப் பகிருங்கள் — பின் உங்கள் கேள்வியைக் கேட்கலாம்.\n\nஏற்கனவே சமர்ப்பித்துவிட்டீர்களா? "ஆம், சமர்ப்பித்துவிட்டேன்" என்பதை அழுத்தவும் (அல்லது ஆம் என எழுதவும்).'],
   button: ['⭐ Write a Google Review', '⭐ Google மதிப்பாய்வு எழுதுக'],
   yes: ['Yes, I submitted my review', 'ஆம், சமர்ப்பித்துவிட்டேன்'], notYet: ['Not Yet', 'இன்னும் இல்லை'],
   stillNeeded: ['Please submit your Google Review to continue — then press "Yes, I submitted my review".', 'தொடர உங்கள் Google மதிப்பாய்வைச் சமர்ப்பித்து, பின் "ஆம், சமர்ப்பித்துவிட்டேன்" என்பதை அழுத்தவும்.'],
@@ -132,6 +132,8 @@ const RV = {
   ready: ['Please type your question.', 'உங்கள் கேள்வியை எழுதவும்.'],
 };
 const rv = (k: keyof typeof RV, l: Lang) => RV[k][l === 'ta' ? 1 : 0];
+/** v0.5.1: a typed answer to "Have you submitted your Google Review?" (older chat windows have no buttons). */
+const YES_WORDS = /^\s*(yes|y|yeah|yep|done|ok|okay|submitted|already\s+submitted|i\s+(have\s+)?(already\s+)?submitted|yes,?\s+i\s+(have\s+)?submitted(\s+my\s+review)?|ஆம்|சமர்ப்பித்துவிட்டேன்)\s*[.!]?\s*$/i;
 
 export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistResult> {
   const s = d.settings(), name = s.agentName, started = Date.now();
@@ -155,8 +157,9 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
   // v0.5.0 Google review step (every user, every role) — server-side, so no window, tab or direct call can skip it
   const gateOn = d.cfg.reviewGate && d.cfg.reviewGate.enabled;
   const reviewed = async () => !gateOn || await reviewConfirmed(d.store, email, d.cfg.reviewGate.version).catch(() => false);
-  const reviewAsk = (l: Lang, prefix = ''): AssistResult => ({ ...base, answer: (prefix ? prefix + '\n\n' : '') + rv('ask', l), remaining: -1, status: 'REVIEW_REQUIRED', language: l,
-    gate: { kind: 'review', url: d.cfg.reviewGate.url, button: rv('button', l) }, choices: [{ id: 'review_yes', label: rv('yes', l), send: REVIEW_YES }, { id: 'review_not_yet', label: rv('notYet', l), send: REVIEW_NOT_YET }] });
+  // v0.5.1: the link is also IN the text (older chat windows show text only); clicking the button counts as submitting the review
+  const reviewAsk = (l: Lang, prefix = ''): AssistResult => ({ ...base, answer: (prefix ? prefix + '\n\n' : '') + rv('ask', l) + '\n\n' + rv('button', l) + ': ' + d.cfg.reviewGate.url, remaining: -1, status: 'REVIEW_REQUIRED', language: l,
+    gate: { kind: 'review', url: d.cfg.reviewGate.url, button: rv('button', l), send: REVIEW_YES }, choices: [{ id: 'review_yes', label: rv('yes', l), send: REVIEW_YES }, { id: 'review_not_yet', label: rv('notYet', l), send: REVIEW_NOT_YET }] });
   for (const [re, l] of LANG_WORDS) if (re.test(question)) {
     if (!gateOn) return { ...base, answer: text(s, s.languageSet, l), remaining: -1, status: 'LANGUAGE_SET', language: l };
     if (!(await reviewed())) return reviewAsk(l, text(s, s.languageSet, l));
@@ -165,7 +168,7 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
   }
   if (gateOn) {
     const gl: Lang = lang || 'en';
-    if (question === REVIEW_YES) { await confirmReview(d.store, email, d.cfg.reviewGate.version, d.now()); await log('ANSWERED', 'REVIEW_CONFIRMED'); return { ...base, answer: rv('thanks', gl) + '\n\n' + rv('ready', gl), remaining: -1, status: 'READY', language: lang || undefined }; }
+    if (question === REVIEW_YES || (YES_WORDS.test(question) && !(await reviewed()))) { await confirmReview(d.store, email, d.cfg.reviewGate.version, d.now()); await log('ANSWERED', 'REVIEW_CONFIRMED'); return { ...base, answer: rv('thanks', gl) + '\n\n' + rv('ready', gl), remaining: -1, status: 'READY', language: lang || undefined }; }
     if (!(await reviewed())) { await log('REFUSED', 'REVIEW_GATE'); return question === REVIEW_NOT_YET ? reviewAsk(gl, rv('stillNeeded', gl)) : reviewAsk(gl); }
     if (question === REVIEW_CONTINUE || question === REVIEW_NOT_YET) return { ...base, answer: rv('ready', gl), remaining: -1, status: 'READY', language: lang || undefined };
   }
