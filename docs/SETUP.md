@@ -170,3 +170,7 @@ v0.5.1: the review message carries the link as a button and as a clickable link;
   Promotions; a group address may hold it; ask again for a new code). Each sent code is logged as `[Gate] verification code e-mailed
   (ROLE, Gmail message <id>)` — never the code. Use that id to search the Google Admin console → Reporting → Email Log Search, or the
   Sent folder of donotreply@.
+- **No silent "sent" (v0.6.0):** without `GOOGLE_SERVICE_ACCOUNT_JSON` Agent Suga used to fall back to a test mailer that answered "sent"
+  without sending — the code message appeared but no e-mail left donotreply@. Now the send fails, Ask Suga says the code could not be
+  sent, and the start-up log warns `GOOGLE_SERVICE_ACCOUNT_JSON not set — Ask Suga cannot e-mail verification codes`.
+  **Set `GOOGLE_SERVICE_ACCOUNT_JSON` in the Agent Suga app settings** (the same Key Vault reference as the APS Dashboard app).

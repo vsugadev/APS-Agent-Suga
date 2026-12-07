@@ -34,6 +34,12 @@ export class GmailMailer implements MailPort {
   }
 }
 
+/** v0.6.0: production without GOOGLE_SERVICE_ACCOUNT_JSON — every send FAILS (it used to fall back to the test mailer, which kept the
+ *  e-mail in memory and answered "sent", so Ask Suga said "I sent a code" when nothing left). */
+export class NoMailer implements MailPort {
+  async send(): Promise<{ ok: boolean; error?: string; id?: string }> { return { ok: false, error: 'MAIL_NOT_CONFIGURED' }; }
+}
+
 export class MemoryMailer implements MailPort {
   sent: Mail[] = [];
   constructor(private fail = false) {}

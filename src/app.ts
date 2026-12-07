@@ -3,7 +3,7 @@ import * as path from 'path';
 import type { SugaConfig } from './config';
 import { SignedDashboard } from './dashboard';
 import { AnthropicModel } from './model';
-import { GmailMailer, MemoryMailer } from './mailer';
+import { GmailMailer, NoMailer } from './mailer';
 import { MemoryStore, MssqlStore, type SugaStore } from './store';
 import { Budget } from './budget';
 import type { BriefingDeps } from './briefing';
@@ -33,7 +33,7 @@ export function buildDeps(cfg: SugaConfig, log: (m: string) => void = console.lo
     sync: new KnowledgeSync(indexer, settings, { dir: kb, guidesDir: KNOWLEDGE_DIR, log }),
     dash: new SignedDashboard(cfg.dashboardUrl, cfg.agentSecret),
     model: new AnthropicModel(cfg.anthropicKey), // daily briefing only (off by default); never used by the chat
-    mail: cfg.serviceAccountJson ? new GmailMailer(cfg.mailFrom, cfg.serviceAccountJson) : new MemoryMailer(),
+    mail: cfg.serviceAccountJson ? new GmailMailer(cfg.mailFrom, cfg.serviceAccountJson) : new NoMailer(), // v0.6.0: never a silent "sent"
     budget: new Budget(store, cfg.prices, cfg.monthlyBudgetUsd),
   };
 }

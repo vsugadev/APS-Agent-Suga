@@ -159,3 +159,14 @@ test('operational questions: intents, numbers parsed, evidence-based answers (to
   const ta = await ask("Give status on this week's 13 classes.".replace('Give', 'Give'));
   assert.ok(ta.length > 0);
 });
+
+test('v0.6.0: without GOOGLE_SERVICE_ACCOUNT_JSON no code is "sent" — the person is told it could not be sent, and the start-up log warns', async () => {
+  const { NoMailer } = await import('../src/mailer');
+  const { configWarnings } = await import('../src/config');
+  assert.deepEqual(await new NoMailer().send(), { ok: false, error: 'MAIL_NOT_CONFIGURED' });
+  const x = setup(); (x.d as any).mail = new NoMailer(); const a = 'admin' + D; await confirmed(x, a);
+  const r = await assist(x.d, { source: 'dashboard', email: a, language: 'en', question: 'Is there any major problem?' });
+  assert.equal(r.status, 'UNAVAILABLE'); assert.match(r.answer, /could not be sent/); assert.ok(!/I sent a 6-digit code/.test(r.answer));
+  assert.match(configWarnings(loadConfig({} as any), {} as any).join('\n'), /cannot e-mail verification codes/);
+  assert.ok(!configWarnings(loadConfig({ ASK_SUGA_OTP_ENABLED: 'false' } as any), {} as any).join('\n').includes('verification codes'));
+});

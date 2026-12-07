@@ -132,6 +132,7 @@ export function configWarnings(c: SugaConfig, env: NodeJS.ProcessEnv = process.e
   if (c.chatOn && c.portalSecret.length < 32) w.push('AGENT_SUGA_PORTAL_SECRET missing or shorter than 32 characters — parents cannot use the chat (staff can).');
   if (c.briefing !== 'off' && !isAps(c.previewTo, c.allowedDomains) && c.briefing === 'preview') w.push('SUGA_PREVIEW_TO is not an APS address — previews are not sent.');
   for (const e of c.pilotEmails) if (!isAps(e, c.allowedDomains)) w.push('Pilot address outside APS domains ignored: ' + e.replace(/^(.).*(@.*)$/, '$1…$2'));
+  if (c.otpEnabled && !c.serviceAccountJson) w.push('GOOGLE_SERVICE_ACCOUNT_JSON not set — Ask Suga cannot e-mail verification codes; questions that need the code will say the code could not be sent.');
   if (c.briefing !== 'off' && !c.serviceAccountJson) w.push('GOOGLE_SERVICE_ACCOUNT_JSON not set — briefings are stored but not emailed.');
   return w;
 }
