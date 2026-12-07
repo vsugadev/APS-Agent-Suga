@@ -166,3 +166,7 @@ v0.5.1: the review message carries the link as a button and as a clickable link;
     → `getDailySummaryReport`: the report saved in the Daily Summary spreadsheet (the same one e-mailed to the board); the full Tamil
     text when asked in Tamil. Management only (Admin, BOD, HM / VP). Azure must be allowed to read that spreadsheet: Script Property
     `DAILY_SUMMARY_SPREADSHEET_ID` set (Ask Suga says so if it is not).
+- **E-mail code (v0.6.0):** the message shows the person's full APS address and what to do when the code does not arrive (Spam /
+  Promotions; a group address may hold it; ask again for a new code). Each sent code is logged as `[Gate] verification code e-mailed
+  (ROLE, Gmail message <id>)` — never the code. Use that id to search the Google Admin console → Reporting → Email Log Search, or the
+  Sent folder of donotreply@.

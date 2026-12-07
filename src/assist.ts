@@ -258,8 +258,8 @@ export async function assist(d: AssistDeps, input: AssistInput): Promise<AssistR
 
 type LogFn = (status: ChatRow['status'], category: string, role?: string) => Promise<void>;
 const OT = {
-  notAllowed: ['Operational APS questions (classes, attendance, Google Classroom) are available to Super Admin, Admin, BOD, Head Master and Vice Principal. Please use the Dashboard screens for your classes.', 'APS செயல்பாட்டுக் கேள்விகள் (வகுப்புகள், வருகை, Google Classroom) சூப்பர் நிர்வாகி, நிர்வாகி, இயக்குநர் குழு, தலைமை ஆசிரியர், துணை முதல்வர் ஆகியோருக்கு மட்டும். உங்கள் வகுப்புகளுக்கு Dashboard திரைகளைப் பயன்படுத்தவும்.'],
-  sent: ['To protect APS data, please confirm it is you: I sent a 6-digit code to your APS e-mail ({e}). Type the code here. It is valid for 10 minutes.', 'APS தரவைப் பாதுகாக்க, நீங்கள்தான் என்பதை உறுதிசெய்யவும்: உங்கள் APS மின்னஞ்சலுக்கு ({e}) 6 இலக்கக் குறியீடு அனுப்பியுள்ளேன். அதை இங்கே எழுதவும். 10 நிமிடங்கள் செல்லும்.'],
+  notAllowed: ['Operational APS questions (classes, attendance, Google Classroom) are available to Super Admin, Admin, BOD, Head Master and Vice Principal. Teachers can ask about their own classes: "How was this week\'s class?", a student\'s grades and attendance, students absent for weeks, and how to improve the class.', 'APS செயல்பாட்டுக் கேள்விகள் (வகுப்புகள், வருகை, Google Classroom) சூப்பர் நிர்வாகி, நிர்வாகி, இயக்குநர் குழு, தலைமை ஆசிரியர், துணை முதல்வர் ஆகியோருக்கு மட்டும். உங்கள் வகுப்புகளுக்கு Dashboard திரைகளைப் பயன்படுத்தவும்.'],
+  sent: ['To protect APS data, please confirm it is you: I sent a 6-digit code to your APS e-mail **{e}**. Type the code here. It is valid for 10 minutes.\n\nNot received? Look in Spam / Promotions for "Ask Suga verification code" from donotreply@avvaiyarpadasalai.org (if {e} is a group address, the group may hold it). Then ask your question again for a new code.', 'APS தரவைப் பாதுகாக்க, நீங்கள்தான் என்பதை உறுதிசெய்யவும்: உங்கள் APS மின்னஞ்சலுக்கு **{e}** 6 இலக்கக் குறியீடு அனுப்பியுள்ளேன். அதை இங்கே எழுதவும். 10 நிமிடங்கள் செல்லும்.\n\nகிடைக்கவில்லையா? Spam / Promotions-இல் donotreply@avvaiyarpadasalai.org அனுப்பிய "Ask Suga verification code" மின்னஞ்சலைப் பாருங்கள் ({e} ஒரு குழு முகவரி என்றால், குழு அதை நிறுத்தி வைத்திருக்கலாம்). பிறகு புதிய குறியீட்டுக்கு உங்கள் கேள்வியை மீண்டும் கேளுங்கள்.'],
   sendFailed: ['The verification code could not be sent right now. Please try again in a few minutes.', 'சரிபார்ப்புக் குறியீட்டை இப்போது அனுப்ப முடியவில்லை. சில நிமிடங்களில் மீண்டும் முயற்சிக்கவும்.'],
   tooMany: ['Too many codes were requested. Please wait 15 minutes and ask again.', 'அதிகமான குறியீடுகள் கோரப்பட்டன. 15 நிமிடங்கள் கழித்து மீண்டும் கேளுங்கள்.'],
   locked: ['Too many wrong codes. Verification is blocked for 15 minutes.', 'தவறான குறியீடுகள் அதிகம். 15 நிமிடங்கள் சரிபார்ப்பு தடுக்கப்பட்டுள்ளது.'],
@@ -294,10 +294,11 @@ async function operational(d: AssistDeps, input: AssistInput, email: string, que
       const r = await issueOtp(d.store, email, question, nowMs);
       if (r.refused) { await audit(apsRole, 'OTP_' + r.refused); return { ...base, answer: ot(r.refused === 'LOCKED' ? 'locked' : 'tooMany', lang), remaining: -1, status: 'REFUSED', language: lang }; }
       const sent = d.mail ? await d.mail.send({ to: email, subject: 'Ask Suga verification code', text: 'Your Ask Suga verification code is ' + r.code + '. It is valid for 10 minutes. If you did not ask for it, ignore this e-mail.',
-        html: '<p>Your Ask Suga verification code is <b style="font-size:20px;letter-spacing:3px">' + r.code + '</b>.</p><p>It is valid for 10 minutes. If you did not ask for it, ignore this e-mail.</p>' }).catch(() => ({ ok: false })) : { ok: false };
+        html: '<p>Your Ask Suga verification code is <b style="font-size:20px;letter-spacing:3px">' + r.code + '</b>.</p><p>It is valid for 10 minutes. If you did not ask for it, ignore this e-mail.</p>' }).catch(() => ({ ok: false } as { ok: boolean; id?: string })) : { ok: false } as { ok: boolean; id?: string };
       await audit(apsRole, sent.ok ? 'OTP_SENT' : 'OTP_SEND_FAILED');
       if (!sent.ok) { d.log('[Gate] verification code not sent (' + apsRole + ')'); return { ...base, answer: ot('sendFailed', lang), remaining: -1, status: 'UNAVAILABLE', language: lang }; }
-      return { ...base, answer: ot('sent', lang, { e: maskEmail(email) }), remaining: -1, status: 'OTP_SENT', language: lang };
+      d.log('[Gate] verification code e-mailed (' + apsRole + (sent.id ? ', Gmail message ' + sent.id : '') + ') — the code itself is never logged');
+      return { ...base, answer: ot('sent', lang, { e: email }), remaining: -1, status: 'OTP_SENT', language: lang }; // v0.6.0: the full address (the person's own, in their own session)
     }
   }
   const used = await d.store.chatCount(day, email).catch(() => 0);

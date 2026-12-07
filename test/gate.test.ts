@@ -91,7 +91,7 @@ async function confirmed(x: ReturnType<typeof setup>, email: string) { await ass
 test('code: privileged question → code to the session e-mail (masked); right code → role confirmed + the pending question answered; wrong / expired / locked / too many; never logged', async () => {
   const x = setup(); const a = 'admin' + D; await confirmed(x, a);
   const r1 = await assist(x.d, { source: 'dashboard', email: a, language: 'en', question: 'Which students missed more than 4 classes?' });
-  assert.equal(r1.status, 'OTP_SENT'); assert.match(r1.answer, /a•••@avvaiyarpadasalai\.org/); assert.equal(x.mail.sent[0].to, a);
+  assert.equal(r1.status, 'OTP_SENT'); assert.match(r1.answer, /\*\*admin@avvaiyarpadasalai\.org\*\*/, 'v0.6.0: the full address'); assert.match(r1.answer, /Not received\? Look in Spam/); assert.ok(x.logs.some((l) => /verification code e-mailed \(ADMIN, Gmail message m1\)/.test(l)) && !x.logs.some((l) => /\d{6}/.test(l)), 'message id logged, never the code'); assert.equal(x.mail.sent[0].to, a);
   const code = codeOf(x.mail)!;
   assert.equal((await assist(x.d, { source: 'dashboard', email: a, language: 'en', question: code === '000000' ? '111111' : '000000' })).status, 'REFUSED', 'wrong code');
   const ok = await assist(x.d, { source: 'dashboard', email: a, language: 'en', question: code });

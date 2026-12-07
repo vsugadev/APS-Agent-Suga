@@ -3,7 +3,7 @@ import { JWT } from 'google-auth-library';
 import { randomUUID } from 'crypto';
 
 export interface Mail { to: string; subject: string; text: string; html: string }
-export interface MailPort { send(m: Mail): Promise<{ ok: boolean; error?: string }> }
+export interface MailPort { send(m: Mail): Promise<{ ok: boolean; error?: string; id?: string }> }
 
 const header = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : '=?UTF-8?B?' + Buffer.from(s, 'utf8').toString('base64') + '?=');
 const b64url = (s: string) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -17,16 +17,19 @@ export function buildMime(from: string, name: string, m: Mail, boundary = 'suga_
 export class GmailMailer implements MailPort {
   private jwt: JWT | null = null;
   constructor(private from: string, serviceAccountJson: string, private name = 'APS Agent Suga',
-    private fetchImpl: (u: string, i: { method: string; headers: Record<string, string>; body: string }) => Promise<{ status: number }> = fetch as never) {
+    private fetchImpl: (u: string, i: { method: string; headers: Record<string, string>; body: string }) => Promise<{ status: number; json?: () => Promise<any> }> = fetch as never) {
     try { const k = JSON.parse(serviceAccountJson); if (k && k.client_email && k.private_key) this.jwt = new JWT({ email: k.client_email, key: k.private_key, scopes: ['https://www.googleapis.com/auth/gmail.send'], subject: from }); } catch { this.jwt = null; }
   }
-  async send(m: Mail): Promise<{ ok: boolean; error?: string }> {
+  async send(m: Mail): Promise<{ ok: boolean; error?: string; id?: string }> {
     if (!this.jwt) return { ok: false, error: 'GOOGLE_NOT_CONFIGURED' };
     try {
       const { token } = await this.jwt.getAccessToken();
       if (!token) return { ok: false, error: 'GOOGLE_AUTH_FAILED' };
       const res = await this.fetchImpl('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: b64url(buildMime(this.from, this.name, m)) }) });
-      return res.status >= 200 && res.status < 300 ? { ok: true } : { ok: false, error: 'Gmail API HTTP ' + res.status };
+      if (res.status < 200 || res.status >= 300) return { ok: false, error: 'Gmail API HTTP ' + res.status };
+      // v0.6.0: Gmail's message id (search for it in the Admin console e-mail log / the sender's Sent folder when a mail does not arrive)
+      let id = ''; try { const j = res.json ? await res.json() : null; id = j && typeof j.id === 'string' ? j.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 40) : ''; } catch { id = ''; }
+      return id ? { ok: true, id } : { ok: true };
     } catch (e) { return { ok: false, error: (String((e as Error).message || e).match(/^[A-Za-z_ ]{3,40}/) || ['error'])[0] }; }
   }
 }
@@ -34,5 +37,5 @@ export class GmailMailer implements MailPort {
 export class MemoryMailer implements MailPort {
   sent: Mail[] = [];
   constructor(private fail = false) {}
-  async send(m: Mail): Promise<{ ok: boolean; error?: string }> { if (this.fail) return { ok: false, error: 'Gmail API HTTP 500' }; this.sent.push(m); return { ok: true }; }
+  async send(m: Mail): Promise<{ ok: boolean; error?: string; id?: string }> { if (this.fail) return { ok: false, error: 'Gmail API HTTP 500' }; this.sent.push(m); return { ok: true, id: 'm' + this.sent.length }; }
 }
