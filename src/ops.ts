@@ -11,10 +11,20 @@
 import type { DashboardPort } from './dashboard';
 import type { Lang } from './rag/settings';
 
-export type OpsCategory = 'CLASS_STATUS' | 'STUDENT_ATTENDANCE' | 'TEACHER_ATTENDANCE' | 'WEEKLY_STATUS' | 'PROBLEM_DETECTION' | 'IMPROVEMENT' | 'GOOGLE_CLASSROOM';
+export type OpsCategory = 'ABSENT_STREAK' | 'SHORT_CLASS' | 'GRADING_BACKLOG' | 'DAILY_REPORT' | 'STUDENT_LOOKUP' | 'CLASS_STATUS' | 'STUDENT_ATTENDANCE' | 'TEACHER_ATTENDANCE' | 'WEEKLY_STATUS' | 'PROBLEM_DETECTION' | 'IMPROVEMENT' | 'GOOGLE_CLASSROOM';
 
+/** v0.6.0: questions a teacher may ask too (for their own classes / students); the rest stay leadership-only. */
+export const TEACHER_CATEGORIES: OpsCategory[] = ['WEEKLY_STATUS', 'STUDENT_LOOKUP', 'ABSENT_STREAK', 'IMPROVEMENT'];
 const RULES: [OpsCategory, RegExp][] = [
-  ['WEEKLY_STATUS', /\b(this|last|the)\s+week'?s?\s+(\d+\s+)?class(es)?\b|\bweekly\s+(class\s+)?(status|report|review)\b|\bwhat\s+went\s+(well|wrong)\b|\bstatus\s+(on|of)\s+(this\s+week|the\s+week)/i],
+  // v0.6.0 management analysis (typos such as "less then", "Home Works" understood)
+  ['DAILY_REPORT', /\b(daily|monthly)\s+(class\s+)?(summary|report|review)\b|\bmanagement\s+report\b|\b(yesterday'?s?|today'?s?)\s+(class\s+)?(summary|report)\b|தினசரி\s+அறிக்கை|மாதாந்திர\s+அறிக்கை/i],
+  ['ABSENT_STREAK', /\b(not\s+(join|attend)\w*|absent|miss(ed|ing)?|away)\b[^?]{0,80}\b\d{1,2}\s*(\+\s*)?weeks?\b|\b\d{1,2}\s*(\+\s*)?weeks?\b[^?]{0,40}\b(continuous\w*|consecutive\w*|in\s+a\s+row|absent|not\s+(join|attend)\w*)|\bcontinuous(ly)?\s+(absen\w*|not\s+(join|attend))|தொடர்ந்து[^?]{0,30}(வரவில்லை|வராத)/i],
+  ['SHORT_CLASS', /\b(class|session|teach\w*)\b[^?]{0,60}\b(less|shorter|under|below|lower)\s+(than\s+|then\s+)?\d+(\.\d+)?\s*(hrs?|hours?|h\b|mins?|minutes?)|\bshort(er)?\s+class(es)?\b|\bclass\s+(timing|duration|length)\b/i],
+  ['GRADING_BACKLOG', /\b(not\s+(been\s+)?(able\s+to\s+)?grad\w*|ungraded|grading\s+(backlog|pending|delay\w*|overdue)|pending\s+grad\w*|(haven'?t|have\s+not|did\s+not|didn'?t|not)\s+(yet\s+)?grad\w*|overdue\s+grad\w*)\b|மதிப்பிட(வில்லை|ாத)/i],
+  // v0.6.0 one named student's grades / attendance ("what student ADHIRAN KARTHICK current grand and attdance %?") — typos allowed
+  ['STUDENT_LOOKUP', /\b(student|மாணவர்|மாணவி)\s+(named\s+|called\s+)?[A-Za-z\u0B80-\u0BFF][^?]{1,60}?\b(current|grades?|grand|marks?|scores?|attend\w*|attdance|atendance|progress|performance)\b|\baps\s*-?\s*\d{3,6}\b.*\b(grades?|grand|marks?|attend\w*|attdance|progress|performance)\b|\b(grades?|grand|marks?|attendance|attdance)\b[^?]{0,30}\b(of|for)\s+(student\s+)?[A-Z][A-Za-z]+\s+[A-Z]/i],
+  // v0.6.0 also "how did the week go", "how was this week's Tamil class", "last week's classes", இந்த வாரம் …
+  ['WEEKLY_STATUS', /\bhow\s+(did|was|is|has)\s+(the|this|last)\s+week\b|\bhow\s+did\s+(the\s+)?week\s+go\b|\b(this|last|previous)\s+week'?s?\b[^?]{0,40}\bclass(es)?\b|(இந்த|கடந்த)\s+வார|\b(this|last|the)\s+week'?s?\s+(\d+\s+)?class(es)?\b|\bweekly\s+(class\s+)?(status|report|review)\b|\bwhat\s+went\s+(well|wrong)\b|\bstatus\s+(on|of)\s+(this\s+week|the\s+week)/i],
   ['STUDENT_ATTENDANCE', /\bstudents?\b.*\b(miss(ed|ing)?|absent|absences?)\b|\bmiss(ed|ing)\s+more\s+than\s+\d+\s+class|\battendance\s+concerns?\b|மாணவர்.*(வருகை|வரவில்லை)/i],
   ['TEACHER_ATTENDANCE', /\bteachers?\b.*\b(not\s+attend\w*|miss(ed|ing)?|absent|absences?|attendance)\b|ஆசிரியர்.*(வருகை|வரவில்லை)/i],
   ['GOOGLE_CLASSROOM', /\bgoogle\s+classroom\b|\bclassroom\s+activity\b|\b(missing|pending)\s+(work|assignments?|homework)\b|\bcoursework\b|\bsubmissions?\b/i],

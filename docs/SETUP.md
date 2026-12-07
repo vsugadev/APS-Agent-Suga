@@ -140,3 +140,29 @@ Each briefing reads at most about 45,000 characters of Dashboard data (about 15,
 of a day's briefings when $25 would be passed, and the log says so.
 
 v0.5.1: the review message carries the link as a button and as a clickable link; clicking it (or answering "Yes") unlocks the next question.
+
+## v0.6.0 — weekly class review and student summary (needs APS Dashboard Azure v0.52.0)
+
+- **"How was this week's Tamil class?"** (also "how did the week go", "last week's classes", "இந்த வாரம் …"): Admin, Super Admin, BOD,
+  Head Master / VP and **teachers** (their own classes). Four Dashboard reads made as the person who asked: attendance
+  (`getAttendanceInsights`), Google Classroom (`getAssignmentMonitoring` for the class week), coverage (`getClassCoverageTracking`) and
+  temp teachers (`getTempTeacherData`). Answer: overall numbers, class by class (problems first), students needing attention (absent this
+  week and / or 2+ missing assignments), Google Classroom detail, teacher coverage, what went well / wrong, recommended actions.
+- **"What is student ADHIRAN KARTHICK's current grade and attendance %?"** (typos such as "grand", "attdance" understood; name, APS ID or
+  APS e-mail): one read `getStudentSummary` (Dashboard v0.52.0, the Student Transcript's numbers): attendance %, Google Classroom grades by
+  category, Tamil Thadam. Only students of classes the person may see; several matches → names to choose from, no numbers.
+- Teachers get only these two questions (the other operational questions stay leadership-only). App setting
+  `ASK_SUGA_TEACHER_QUESTIONS=off` turns teachers off again. The e-mail code check (`ASK_SUGA_OTP_ENABLED`) applies to teachers too.
+- Built by code from the Dashboard numbers — never the model; a source that cannot be read says "Data unavailable".
+- **Management analysis (v0.6.0):**
+  - "List the students who have not joined the Tamil class for more than 5 weeks continuously" → `getContinuousAbsence` — the SAME rule
+    as the Wednesday Continuous Student Absence check (held classes only; leave and cancelled classes skipped; starts at more than 4 weeks).
+    Leadership and teachers (own students).
+  - "Which teacher's class time is less than 1.5 hours?" → teachers' own Meet minutes (school year + this week) and scheduled length. Leadership.
+  - "Which teacher is not able to grade the students' homework?" → Assignment Monitoring per teacher (overdue first, homework counted). Leadership.
+  - "Analyse and tell me how to improve the Tamil classes" → findings from attendance, absence, Google Classroom, class time and grading,
+    plus practical suggestions for interactive classes. Leadership and teachers.
+  - "Show yesterday's Daily Class Summary & Review / management report" (a date, "12/6", "December 6", or "monthly report for November")
+    → `getDailySummaryReport`: the report saved in the Daily Summary spreadsheet (the same one e-mailed to the board); the full Tamil
+    text when asked in Tamil. Management only (Admin, BOD, HM / VP). Azure must be allowed to read that spreadsheet: Script Property
+    `DAILY_SUMMARY_SPREADSHEET_ID` set (Ask Suga says so if it is not).

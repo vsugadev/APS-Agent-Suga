@@ -81,5 +81,5 @@ export function apsRoleOf(role: string, label: string): string {
 }
 export const ROLE_NAMES: Record<string, [string, string]> = {
   SUPER_ADMIN: ['Super Admin', 'சூப்பர் நிர்வாகி'], ADMIN: ['Admin', 'நிர்வாகி'], BOD: ['Board of Directors', 'இயக்குநர் குழு'],
-  HM: ['Head Master', 'தலைமை ஆசிரியர்'], VP: ['Vice Principal', 'துணை முதல்வர்'],
+  HM: ['Head Master', 'தலைமை ஆசிரியர்'], VP: ['Vice Principal', 'துணை முதல்வர்'], TEACHER: ['Teacher', 'ஆசிரியர்'],
 };

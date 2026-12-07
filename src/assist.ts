@@ -39,7 +39,10 @@ import { isAdminCommand, runAdminCommand } from './rag/admin';
 import type { KnowledgeSync } from './rag/sync';
 import { contextHeader } from './rag/chunker';
 import type { MailPort } from './mailer';
-import { classifyOps, gatherFacts, buildOpsAnswer, type OpsCategory } from './ops';
+import { classifyOps, gatherFacts, buildOpsAnswer, TEACHER_CATEGORIES, type OpsCategory } from './ops';
+import { gatherWeekly, buildWeeklyReview } from './weekly';
+import { gatherStudent, buildStudentAnswer } from './student';
+import { answerAbsentStreak, answerShortClass, answerGrading, answerDailyReport, answerImprovement } from './management';
 import { reviewConfirmed, confirmReview, issueOtp, checkOtp, pendingOtp, verifiedSession, openVerified, maskEmail, apsRoleOf, ROLE_NAMES,
   REVIEW_YES, REVIEW_NOT_YET, REVIEW_CONTINUE } from './gate';
 
@@ -267,6 +270,11 @@ const OT = {
 };
 const ot = (k: keyof typeof OT, l: Lang | null, v: Record<string, string> = {}) => OT[k][l === 'ta' ? 1 : 0].replace(/\{(\w)\}/g, (_m, x) => v[x] !== undefined ? v[x] : '');
 
+/** v0.6.0: leadership roles may ask every operational question; a teacher only the weekly review and the student summary (their own classes). */
+function opsAllowed(d: AssistDeps, apsRole: string, cat: OpsCategory | null): boolean {
+  if (d.cfg.privilegedRoles.indexOf(apsRole) > -1) return true;
+  return apsRole === 'TEACHER' && d.cfg.teacherQuestions !== false && (cat === null || TEACHER_CATEGORIES.indexOf(cat) > -1);
+}
 async function identityOf(d: AssistDeps, email: string): Promise<{ role: string; label: string; scope: string }> {
   if (d.dash.identity) return d.dash.identity(email);
   return { role: await d.dash.whoami(email), label: '', scope: 'all' };
@@ -279,7 +287,7 @@ async function operational(d: AssistDeps, input: AssistInput, email: string, que
   let who: { role: string; label: string; scope: string };
   try { who = await identityOf(d, email); } catch { await audit('unknown', 'ROLE_CHECK_FAILED'); return { ...base, answer: ot('sendFailed', lang).replace(/verification code/i, 'role check'), remaining: -1, status: 'UNAVAILABLE', language: lang }; }
   const apsRole = apsRoleOf(who.role, who.label);
-  if (d.cfg.privilegedRoles.indexOf(apsRole) < 0) { await audit(apsRole, 'REFUSED_ROLE'); await log('REFUSED', 'OPS_' + cat, who.role); return { ...base, answer: ot('notAllowed', lang), remaining: -1, status: 'REFUSED', language: lang }; }
+  if (!opsAllowed(d, apsRole, cat)) { await audit(apsRole, 'REFUSED_ROLE'); await log('REFUSED', 'OPS_' + cat, who.role); return { ...base, answer: ot('notAllowed', lang), remaining: -1, status: 'REFUSED', language: lang }; }
   if (d.cfg.otpEnabled) {
     const v = await verifiedSession(d.store, email, nowMs).catch(() => null);
     if (!v || v.role !== who.role) {
@@ -294,8 +302,16 @@ async function operational(d: AssistDeps, input: AssistInput, email: string, que
   }
   const used = await d.store.chatCount(day, email).catch(() => 0);
   if (used >= limit) { await log('LIMIT', 'OPS_' + cat, who.role); return { ...base, answer: lang === 'ta' ? 'இன்றைய ' + limit + ' கேள்விகளும் முடிந்துவிட்டன. நாளை மீண்டும் கேளுங்கள்.' : 'You have used today\'s ' + limit + ' questions. Please ask again tomorrow.', remaining: 0, status: 'LIMIT', language: lang }; }
-  const facts = await gatherFacts(d.dash, email, cat, question, nyDate(now));
-  const out = buildOpsAnswer(cat, facts, lang, who, question);
+  // v0.6.0: the weekly class review (4 sources) and one student's summary have their own builders; the rest as in v0.5.0
+  const today = nyDate(now);
+  const out = cat === 'ABSENT_STREAK' ? await answerAbsentStreak(d.dash, email, question, lang)
+    : cat === 'SHORT_CLASS' ? await answerShortClass(d.dash, email, question, lang)
+    : cat === 'GRADING_BACKLOG' ? await answerGrading(d.dash, email, lang)
+    : cat === 'DAILY_REPORT' ? await answerDailyReport(d.dash, email, question, lang, today)
+    : cat === 'IMPROVEMENT' ? await answerImprovement(d.dash, email, question, lang, today, who)
+    : cat === 'WEEKLY_STATUS' ? buildWeeklyReview(await gatherWeekly(d.dash, email, question, nyDate(now)), lang, who, question)
+    : cat === 'STUDENT_LOOKUP' ? buildStudentAnswer(await gatherStudent(d.dash, email, question), lang)
+    : buildOpsAnswer(cat, await gatherFacts(d.dash, email, cat, question, nyDate(now)), lang, who, question);
   await audit(apsRole, out.status, out.sources.join('+'), who.scope);
   await log(out.status === 'UNAVAILABLE' ? 'ERROR' : 'ANSWERED', 'OPS_' + cat, who.role);
   return { ...base, answer: out.text, remaining: Math.max(0, limit - used - 1), status: out.status === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'ANSWERED', language: lang };
@@ -313,7 +329,7 @@ async function verifyCode(d: AssistDeps, input: AssistInput, email: string, code
   let who: { role: string; label: string; scope: string };
   try { who = await identityOf(d, email); } catch { return { ...base, answer: ot('sendFailed', lang), remaining: -1, status: 'UNAVAILABLE', language: lang }; }
   const apsRole = apsRoleOf(who.role, who.label);
-  if (d.cfg.privilegedRoles.indexOf(apsRole) < 0) { await audit(apsRole, 'REFUSED_ROLE'); return { ...base, answer: ot('notAllowed', lang), remaining: -1, status: 'REFUSED', language: lang }; }
+  if (!opsAllowed(d, apsRole, null)) { await audit(apsRole, 'REFUSED_ROLE'); return { ...base, answer: ot('notAllowed', lang), remaining: -1, status: 'REFUSED', language: lang }; }
   await openVerified(d.store, email, { role: who.role, label: who.label, scope: who.scope }, nowMs);
   await audit(apsRole, 'VERIFIED', who.scope);
   const roleName = (ROLE_NAMES[apsRole] || [apsRole, apsRole])[lang === 'ta' ? 1 : 0];
